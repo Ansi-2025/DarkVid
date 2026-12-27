@@ -1,12 +1,22 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { withTimeout } from "@/lib/with-timeout";
 
-export default function LoginPage() {
+function LoginForm() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const reason = searchParams.get("reason");
+  const routeMessage =
+    reason === "supabase-config"
+      ? "Configure NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY antes de entrar."
+      : reason === "auth-error"
+        ? "Não foi possível verificar sua sessão. Confira a conexão e tente novamente."
+        : reason === "login"
+          ? "Entre na sua conta para acessar o estúdio."
+          : "";
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -18,14 +28,13 @@ export default function LoginPage() {
     setError("");
     setLoading(true);
 
-    const supabase = createClient();
-    if (!supabase) {
-      setError("Configure NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY.");
-      setLoading(false);
-      return;
-    }
-
     try {
+      const supabase = createClient();
+      if (!supabase) {
+        setError("Configure NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY.");
+        return;
+      }
+
       const result = await withTimeout(
         mode === "login"
           ? supabase.auth.signInWithPassword({ email, password })
@@ -44,7 +53,16 @@ export default function LoginPage() {
         return;
       }
 
-      router.push("/dashboard");
+      const requestedPath = searchParams.get("redirectTo");
+      const destination = requestedPath
+        ? new URL(requestedPath, window.location.origin)
+        : new URL("/dashboard", window.location.origin);
+      const safePath =
+        destination.origin === window.location.origin && destination.pathname !== "/login"
+          ? `${destination.pathname}${destination.search}${destination.hash}`
+          : "/dashboard";
+
+      router.replace(safePath);
       router.refresh();
     } catch (loginError) {
       setError(loginError instanceof Error ? loginError.message : "Não foi possível concluir o login.");
@@ -88,9 +106,9 @@ export default function LoginPage() {
           />
         </label>
 
-        {error && (
+        {(error || routeMessage) && (
           <p role="alert" className="mt-4 rounded-xl bg-red-500/10 px-3 py-2 text-sm text-red-300">
-            {error}
+            {error || routeMessage}
           </p>
         )}
 
@@ -117,5 +135,13 @@ export default function LoginPage() {
         </button>
       </form>
     </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<main className="grid min-h-screen place-items-center px-4" />}>
+      <LoginForm />
+    </Suspense>
   );
 }
