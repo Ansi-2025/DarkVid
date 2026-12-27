@@ -1,6 +1,6 @@
 # Configuração local do Supabase e Flatkey
 
-Crie um arquivo `.env.local` na raiz do projeto durante o desenvolvimento. O aplicativo Electron também aceita `.env`. Esses arquivos são ignorados pelo Git.
+Crie um arquivo `.env.local` na raiz do projeto durante o desenvolvimento. Esse arquivo é ignorado pelo Git.
 
 ```dotenv
 NEXT_PUBLIC_SUPABASE_URL=https://YOUR_PROJECT_ID.supabase.co
@@ -29,8 +29,6 @@ O modelo padrão é `gemini-3-flash-preview`. Se a Flatkey não reconhecer esse 
 
 Esses limites reduzem o contexto enviado, mas não prometem custo zero; cada geração aceita ainda pode consumir créditos conforme o preço vigente do modelo na Flatkey.
 
-## Electron instalado
+## Vercel
 
-Antes de executar `npm run desktop:build`, configure as variáveis públicas do Supabase no arquivo local para que o Next.js as inclua no aplicativo. A chave Flatkey não é empacotada. Na versão instalada, o processo local do Electron lê `.env.local` ou `.env` da pasta de dados do aplicativo (`app.getPath("userData")`); coloque ali as variáveis `FLATKEY_API_KEY` e `FLATKEY_MODEL`.
-
-Nunca compartilhe esses arquivos ou cole as chaves em chats, repositórios ou capturas de tela. Se uma chave privada já foi exposta, revogue-a e gere outra no respectivo painel.
+Configure as variáveis no painel do projeto da Vercel em **Settings → Environment Variables** e faça um novo deploy após alterá-las. Nunca compartilhe esses arquivos ou cole as chaves em chats, repositórios ou capturas de tela. Se uma chave privada já foi exposta, revogue-a e gere outra no respectivo painel.

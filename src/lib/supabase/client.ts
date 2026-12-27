@@ -27,12 +27,8 @@ const timedFetch: typeof fetch = async (input, init) => {
 };
 
 export function createClient() {
-  const url =
-    process.env.NEXT_PUBLIC_SUPABASE_URL ||
-    (typeof document !== "undefined" ? document.body.dataset.supabaseUrl : undefined);
-  const anonKey =
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
-    (typeof document !== "undefined" ? document.body.dataset.supabaseAnonKey : undefined);
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
 
   if (!url || !anonKey) {
     return null;

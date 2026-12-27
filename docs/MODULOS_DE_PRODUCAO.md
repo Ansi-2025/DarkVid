@@ -6,7 +6,7 @@ O FERANIX é um estúdio pessoal. A navegação não inclui clientes nem control
 
 1. Mantenha as credenciais públicas no `.env.local`.
 2. No SQL Editor do Supabase, execute `supabase/personal-production.sql` depois da fundação já aplicada.
-3. Reinicie o aplicativo Electron.
+3. Reinicie o servidor local de desenvolvimento.
 4. Configure `FLATKEY_API_KEY` e `FLATKEY_MODEL` localmente para habilitar o Estúdio IA. Veja `docs/CONFIGURACAO_FLATKEY.md`.
 
 O SQL adicional cria as tabelas `tools`, `knowledge_documents`, `prompts` e `publications`, habilita RLS e mantém os arquivos no bucket privado `feranix-assets`. Não apaga nem altera dados existentes.

@@ -189,7 +189,7 @@ export function RecordManager({ config }: { config: RecordModuleConfig }) {
     try {
     const supabase = createClient();
     if (!supabase) {
-      setError("Supabase não configurado. Crie .env.local com NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY e reinicie o Electron.");
+      setError("Supabase não configurado. Crie .env.local com NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY e reinicie o aplicativo.");
       return;
     }
     const { data: sessionData, error: sessionError } = await withTimeout(
@@ -513,7 +513,7 @@ export function RecordManager({ config }: { config: RecordModuleConfig }) {
             <Link href="/login" className="mt-2 inline-flex font-semibold underline">Ir para o login</Link>
           )}
           {error.includes(".env.local") && (
-            <p className="mt-2">Configure NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY e reinicie o Electron.</p>
+            <p className="mt-2">Configure NEXT_PUBLIC_SUPABASE_URL e NEXT_PUBLIC_SUPABASE_ANON_KEY e reinicie o aplicativo.</p>
           )}
         </div>
       )}

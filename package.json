@@ -9,10 +9,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
-    "desktop:dev": "concurrently -k \"npm run dev\" \"wait-on http://127.0.0.1:3000 && electron .\"",
-    "desktop:build": "npm run build && electron-builder",
-    "desktop:pack": "npm run build && electron-builder --dir"
+    "typecheck": "tsc --noEmit"
   },
   "type": "module",
   "dependencies": {
@@ -28,63 +25,9 @@
     "@types/node": "^26.6.12",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
-    "concurrently": "^10.1.0",
-    "electron": "^45.8.2",
-    "electron-builder": "^26.18.0",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.3",
     "tailwindcss": "^4.3.5",
-    "typescript": "^5.9.3",
-    "wait-on": "^9.5.1"
-  },
-  "main": "electron/main.cjs",
-  "build": {
-    "appId": "br.feranix.darkvideos",
-    "productName": "FERANIX Dark Videos",
-    "directories": {
-      "output": "dist-electron"
-    },
-    "files": [
-      "electron/**/*",
-      "package.json"
-    ],
-    "extraResources": [
-      {
-        "from": ".next/standalone",
-        "to": "standalone",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
-        "from": ".next/static",
-        "to": "standalone/.next/static",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
-        "from": "public",
-        "to": "standalone/public",
-        "filter": [
-          "**/*"
-        ]
-      },
-      {
-        "from": "docs/FERANIX_REFERENCES_TRANSCRIPTION.md",
-        "to": "standalone/docs/FERANIX_REFERENCES_TRANSCRIPTION.md"
-      }
-    ],
-    "win": {
-      "target": [
-        "nsis"
-      ]
-    },
-    "nsis": {
-      "oneClick": false,
-      "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true,
-      "createStartMenuShortcut": true
-    }
+    "typescript": "^5.9.3"
   }
 }
