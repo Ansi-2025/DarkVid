@@ -174,7 +174,7 @@ export const moduleConfigs: Record<string, RecordModuleConfig> = {
     summaryFields: ["category", "compatible_tool", "favorite"],
     fields: [
       { name: "title", label: "Título", required: true },
-      { name: "category", label: "Categoria", type: "select", required: true, options: ["Personagens", "Imagens", "Animações", "Roteiros", "Narração", "Thumbnails", "Edição", "Pesquisa", "Outro"] },
+      { name: "category", label: "Categoria", type: "select", required: true, options: ["Geração de vídeos", "Geração de imagens", "Áudio e música", "Análise e consistência visual", "Personagens", "Imagens", "Animações", "Roteiros", "Narração", "Thumbnails", "Edição", "Pesquisa", "Outro"] },
       { name: "content", label: "Conteúdo", type: "textarea", required: true },
       { name: "compatible_tool", label: "Ferramenta compatível" },
       { name: "character_id", label: "Personagem relacionado", relation: "characters" },

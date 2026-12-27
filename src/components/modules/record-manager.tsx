@@ -160,6 +160,16 @@ export function RecordManager({ config }: { config: RecordModuleConfig }) {
     return () => window.clearTimeout(timeoutId);
   }, [loadRecords]);
 
+  useEffect(() => {
+    if (config.table !== "prompts") return;
+    const refreshPrompts = () => {
+      void loadRecords();
+    };
+    window.addEventListener("feranix-prompts-updated", refreshPrompts);
+    return () =>
+      window.removeEventListener("feranix-prompts-updated", refreshPrompts);
+  }, [config.table, loadRecords]);
+
   const filteredRecords = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();
     if (!term) return records;
