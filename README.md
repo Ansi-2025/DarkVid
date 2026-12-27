@@ -15,6 +15,12 @@ Para iniciar a versão Electron durante o desenvolvimento:
 npm run desktop:dev
 ```
 
+### Configurar o Supabase no Electron
+
+Em desenvolvimento, crie `.env.local` na raiz do projeto com `NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_ANON_KEY`; não use `.env.example`, pois ele não é carregado pelo Next.js.
+
+Na versão Electron empacotada, o aplicativo lê `.env.local` ou `.env` do diretório de dados do usuário do Electron (`app.getPath("userData")`). Reinicie o aplicativo depois de alterar essas configurações. O cliente recebe a URL e a chave publicável do servidor local em tempo de execução; não coloque chaves privilegiadas nesse arquivo.
+
 ## Publicar a versão web na Vercel
 
 Importe este repositório na Vercel. O framework Next.js e o comando de build (`npm run build`) são detectados pelo projeto.
