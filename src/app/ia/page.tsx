@@ -23,6 +23,14 @@ type ProjectOption = Option & {
   channel_id: string | null;
   character_id: string | null;
 };
+type ScriptOption = {
+  id: string;
+  title: string | null;
+  approved: boolean;
+};
+type ToolOption = Option & {
+  category: string;
+};
 type IntegrationStatus = {
   configured: boolean;
   model: string;
@@ -41,11 +49,18 @@ export default function AiStudioPage() {
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [channels, setChannels] = useState<Option[]>([]);
   const [characters, setCharacters] = useState<Option[]>([]);
+  const [tools, setTools] = useState<ToolOption[]>([]);
+  const [scripts, setScripts] = useState<ScriptOption[]>([]);
   const [projectId, setProjectId] = useState("");
   const [channelId, setChannelId] = useState("");
   const [characterId, setCharacterId] = useState("");
+  const [toolId, setToolId] = useState("");
+  const [scriptId, setScriptId] = useState("");
+  const [mode, setMode] = useState<"chat" | "prompt_generation">("chat");
+  const [promptType, setPromptType] = useState("");
   const [integration, setIntegration] = useState<IntegrationStatus | null>(null);
   const [loadingContext, setLoadingContext] = useState(true);
+  const [loadingScripts, setLoadingScripts] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
@@ -80,7 +95,7 @@ export default function AiStudioPage() {
         return;
       }
 
-      const [projectResult, channelResult, characterResult] = await Promise.all([
+      const [projectResult, channelResult, characterResult, toolResult] = await Promise.all([
         withTimeout(
           supabase.from("projects").select("id, name, channel_id, character_id").neq("status", "arquivado").order("updated_at", { ascending: false }),
           "Carregamento dos projetos",
@@ -93,12 +108,17 @@ export default function AiStudioPage() {
           supabase.from("characters").select("id, name").eq("status", "ativo").order("name"),
           "Carregamento dos personagens",
         ),
+        withTimeout(
+          supabase.from("tools").select("id, name, category").order("name"),
+          "Carregamento das ferramentas",
+        ),
       ]);
-      const failedResult = [projectResult, channelResult, characterResult].find((result) => result.error);
+      const failedResult = [projectResult, channelResult, characterResult, toolResult].find((result) => result.error);
       if (failedResult?.error) throw new Error(failedResult.error.message);
       setProjects((projectResult.data ?? []) as ProjectOption[]);
       setChannels((channelResult.data ?? []) as Option[]);
       setCharacters((characterResult.data ?? []) as Option[]);
+      setTools((toolResult.data ?? []) as ToolOption[]);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Não foi possível carregar o Estúdio IA.");
     } finally {
@@ -115,11 +135,43 @@ export default function AiStudioPage() {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: "smooth" });
   }, [messages, sending]);
 
+  const loadScripts = useCallback(async (value: string) => {
+    setScripts([]);
+    setScriptId("");
+    if (!value) return;
+    setLoadingScripts(true);
+    try {
+      const supabase = createClient();
+      if (!supabase) {
+        setError("Supabase não configurado.");
+        return;
+      }
+      const { data, error: scriptsError } = await withTimeout(
+        supabase
+          .from("scripts")
+          .select("id, title, approved")
+          .eq("project_id", value)
+          .order("approved", { ascending: false })
+          .order("updated_at", { ascending: false }),
+        "Carregamento dos roteiros",
+      );
+      if (scriptsError) throw scriptsError;
+      const options = (data ?? []) as ScriptOption[];
+      setScripts(options);
+      setScriptId(options[0]?.id ?? "");
+    } catch (scriptsError) {
+      setError(scriptsError instanceof Error ? scriptsError.message : "Não foi possível carregar os roteiros.");
+    } finally {
+      setLoadingScripts(false);
+    }
+  }, []);
+
   function chooseProject(value: string) {
     setProjectId(value);
     const selected = projects.find((project) => project.id === value);
     setChannelId(selected?.channel_id ?? "");
     setCharacterId(selected?.character_id ?? "");
+    void loadScripts(value);
   }
 
   async function sendMessage(message = prompt) {
@@ -142,6 +194,10 @@ export default function AiStudioPage() {
             projectId,
             channelId,
             characterId,
+            mode,
+            toolId,
+            promptType,
+            scriptId,
           }),
         }),
         "Geração da resposta",
@@ -175,6 +231,7 @@ export default function AiStudioPage() {
   }
 
   const selectedProject = projects.find((project) => project.id === projectId);
+  const promptMode = mode === "prompt_generation";
 
   return (
     <div className="mx-auto max-w-[1500px]">
@@ -297,14 +354,22 @@ export default function AiStudioPage() {
               }}
               maxLength={6000}
               rows={3}
-              placeholder="Ex.: Quero um vídeo curto mostrando como uma ponte levadiça funciona, com um gancho visual e explicação simples..."
+              placeholder={
+                promptMode
+                  ? "Ex.: Gere prompts para a cena 1, preservando a aparência do personagem e a continuidade..."
+                  : "Ex.: Quero um vídeo curto mostrando como uma ponte levadiça funciona, com um gancho visual e explicação simples..."
+              }
               className="max-h-48 min-h-24 w-full resize-y rounded-xl border border-white/10 bg-[#111419] px-4 py-3 text-sm leading-6 text-white outline-none placeholder:text-[#686F7B] focus:border-[#9B6DFF]/60"
             />
             <div className="mt-3 flex items-center justify-between gap-3">
               <span className="text-xs text-[#7D8694]">{prompt.length}/6000 · Enter envia, Shift+Enter quebra linha</span>
               <button
                 type="submit"
-                disabled={sending || !prompt.trim()}
+                disabled={
+                  sending ||
+                  !prompt.trim() ||
+                  (promptMode && (!projectId || !scriptId || !toolId || !promptType))
+                }
                 className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#9B6DFF] px-4 text-sm font-semibold text-white transition hover:bg-[#A87DFF] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {sending ? "Gerando..." : "Gerar"}
@@ -323,6 +388,19 @@ export default function AiStudioPage() {
             <p className="mt-1 text-xs leading-5 text-[#7D8694]">Os registros selecionados vão ao modelo. O motor filtra as referências pelo tema e limita o histórico e o tamanho da resposta.</p>
 
             <label className="mt-4 block text-xs font-medium text-[#A1A8B3]">
+              Tipo de geração
+              <select
+                value={mode}
+                onChange={(event) => setMode(event.target.value as "chat" | "prompt_generation")}
+                disabled={loadingContext}
+                className="mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-[#202631] px-3 text-sm text-white outline-none focus:border-[#9B6DFF]"
+              >
+                <option value="chat">Conversa e roteiro</option>
+                <option value="prompt_generation">Gerar prompts profissionais</option>
+              </select>
+            </label>
+
+            <label className="mt-4 block text-xs font-medium text-[#A1A8B3]">
               Projeto
               <select
                 value={projectId}
@@ -334,6 +412,60 @@ export default function AiStudioPage() {
                 {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
               </select>
             </label>
+
+            {promptMode && (
+              <>
+                <label className="mt-3 block text-xs font-medium text-[#A1A8B3]">
+                  Roteiro existente
+                  <select
+                    value={scriptId}
+                    onChange={(event) => setScriptId(event.target.value)}
+                    disabled={loadingContext || loadingScripts || !projectId}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-[#202631] px-3 text-sm text-white outline-none focus:border-[#9B6DFF]"
+                  >
+                    <option value="">Selecione um roteiro</option>
+                    {scripts.map((script) => (
+                      <option key={script.id} value={script.id}>
+                        {script.title || "Roteiro sem título"}{script.approved ? " · aprovado" : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="mt-3 block text-xs font-medium text-[#A1A8B3]">
+                  Ferramenta
+                  <select
+                    value={toolId}
+                    onChange={(event) => setToolId(event.target.value)}
+                    disabled={loadingContext}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-[#202631] px-3 text-sm text-white outline-none focus:border-[#9B6DFF]"
+                  >
+                    <option value="">Selecione uma ferramenta</option>
+                    {tools.map((tool) => <option key={tool.id} value={tool.id}>{tool.name} · {tool.category}</option>)}
+                  </select>
+                </label>
+
+                <label className="mt-3 block text-xs font-medium text-[#A1A8B3]">
+                  Tipo de prompt
+                  <select
+                    value={promptType}
+                    onChange={(event) => setPromptType(event.target.value)}
+                    disabled={loadingContext}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-[#202631] px-3 text-sm text-white outline-none focus:border-[#9B6DFF]"
+                  >
+                    <option value="">Selecione o tipo</option>
+                    <option value="image">Geração de imagens</option>
+                    <option value="text_to_video">Text-to-Video</option>
+                    <option value="image_to_video">Image-to-Video</option>
+                    <option value="continuity">Continuidade visual</option>
+                    <option value="narration">Narração</option>
+                    <option value="audio">Trilha e efeitos sonoros</option>
+                    <option value="editing">Edição</option>
+                    <option value="thumbnail">Thumbnail</option>
+                  </select>
+                </label>
+              </>
+            )}
 
             <label className="mt-3 block text-xs font-medium text-[#A1A8B3]">
               Canal

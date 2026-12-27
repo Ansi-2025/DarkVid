@@ -1,4 +1,13 @@
 export type AiIntent = "ideas" | "script" | "tools";
+export type PromptGenerationType =
+  | "image"
+  | "text_to_video"
+  | "image_to_video"
+  | "continuity"
+  | "narration"
+  | "audio"
+  | "editing"
+  | "thumbnail";
 
 type TopicRule = {
   terms: string[];
@@ -162,6 +171,44 @@ export function buildAiRules(prompt: string, transcription: string) {
     maxTokens: rules.maxTokens,
     instructions: rules.instructions,
     referenceContext: selectReferences(prompt, transcription),
+  };
+}
+
+export function buildPromptGenerationInstructions(
+  promptType: PromptGenerationType,
+  toolName: string,
+) {
+  const promptTypeInstructions: Record<PromptGenerationType, string> = {
+    image:
+      "Produza prompts de geração de imagens com personagem, cenário, iluminação, enquadramento, perspectiva, composição, consistência visual e elementos indesejados.",
+    text_to_video:
+      "Produza prompts Text-to-Video com ação, movimento, câmera, ambiente, velocidade, continuidade e restrições visuais.",
+    image_to_video:
+      "Produza prompts Image-to-Video com movimento principal, movimento de câmera, ação secundária, ambiente, velocidade, continuidade e preservação da imagem inicial.",
+    continuity:
+      "Produza prompts de continuidade visual com identidade do personagem, aparência, roupa, iluminação, cenário, câmera e diferenças que devem ser evitadas.",
+    narration:
+      "Produza instruções de narração com interpretação, velocidade, entonação, pausas, emoção e pronúncia.",
+    audio:
+      "Produza instruções para trilha e efeitos sonoros com intenção emocional, entradas, saídas, ritmo e separação de camadas.",
+    editing:
+      "Produza instruções de edição com organização das cenas, ritmo, transições, legendas, efeitos sonoros, trilha e exportação.",
+    thumbnail:
+      "Produza prompts de thumbnails com assunto principal, composição, contraste, texto curto, expressão, cenário e legibilidade.",
+  };
+
+  return {
+    maxTokens: 2400,
+    instructions: [
+      "Você é o engenheiro de prompts do FERANIX DARK VIDEOS.",
+      `Ferramenta escolhida: ${toolName}.`,
+      promptTypeInstructions[promptType],
+      "Use o roteiro existente e o storyboard como fonte principal. Não recrie nem substitua o roteiro.",
+      "Adapte a resposta às características técnicas confirmadas da ferramenta. Nunca invente parâmetros, recursos, limites, formatos, resoluções ou durações.",
+      "Quando uma informação estiver marcada como não confirmada ou não existir na documentação recuperada, escreva 'NÃO CONFIRMADO' e não presuma o valor.",
+      "Entregue uma estrutura prática, pronta para copiar, separada por blocos. Inclua variáveis necessárias, restrições e uma versão curta quando fizer sentido.",
+      "Não inclua preços, créditos, licenças ou disponibilidade atual sem fonte confirmada.",
+    ].join("\n"),
   };
 }
 

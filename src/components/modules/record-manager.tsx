@@ -13,7 +13,7 @@ export type RecordField = {
   type?: "text" | "textarea" | "number" | "date" | "url" | "select" | "boolean" | "list";
   required?: boolean;
   options?: string[];
-  relation?: "channels" | "characters" | "projects";
+  relation?: "channels" | "characters" | "projects" | "tools";
   placeholder?: string;
   defaultValue?: string | number;
   booleanLabel?: string;
@@ -25,6 +25,11 @@ export type RecordModuleConfig = {
   table: string;
   fields: RecordField[];
   summaryFields: string[];
+  seedCatalog?: boolean;
+  relatedLink?: {
+    href: string;
+    label: string;
+  };
 };
 
 type StoredRecord = Record<string, unknown> & { id: string };
@@ -326,6 +331,7 @@ export function RecordManager({ config }: { config: RecordModuleConfig }) {
         setError("Supabase não configurado.");
         return;
       }
+
       const { error: deleteError } = await withTimeout(
         supabase.from(config.table).delete().eq("id", record.id),
         "Exclusão do registro",
@@ -338,6 +344,45 @@ export function RecordManager({ config }: { config: RecordModuleConfig }) {
       await loadRecords();
     } catch (deleteError) {
       setError(deleteError instanceof Error ? deleteError.message : "Não foi possível excluir o registro.");
+    }
+  }
+
+  async function seedToolCatalog() {
+    setSaving(true);
+    setError("");
+    setNotice("");
+    try {
+      const supabase = createClient();
+      if (!supabase) {
+        setError("Supabase não configurado.");
+        return;
+      }
+      const { data: sessionData, error: sessionError } = await withTimeout(
+        supabase.auth.getSession(),
+        "Verificação de login",
+      );
+      if (sessionError || !sessionData.session) {
+        setError(sessionError?.message || "Entre na sua conta para cadastrar o catálogo.");
+        return;
+      }
+      const { data, error: seedError } = await withTimeout(
+        supabase.rpc("seed_feranix_tool_catalog"),
+        "Cadastro do catálogo inicial",
+      );
+      if (seedError) {
+        setError(seedError.message);
+        return;
+      }
+      setNotice(
+        Number(data ?? 0) > 0
+          ? `${data} ferramenta(s) adicionada(s) ao catálogo.`
+          : "O catálogo inicial já está disponível.",
+      );
+      await loadRecords();
+    } catch (seedError) {
+      setError(seedError instanceof Error ? seedError.message : "Não foi possível cadastrar o catálogo.");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -475,14 +520,34 @@ export function RecordManager({ config }: { config: RecordModuleConfig }) {
           <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">{config.title}</h1>
           <p className="mt-2 max-w-2xl text-sm text-[#A1A8B3]">{config.description}</p>
         </div>
-        <button
-          type="button"
-          onClick={startCreate}
-          className="flex h-11 items-center justify-center rounded-xl bg-[#9B6DFF] px-4 text-sm font-semibold text-white"
-        >
-          <Plus size={17} className="mr-2" />
-          Novo registro
-        </button>
+        <div className="flex flex-wrap gap-2">
+          {config.relatedLink && (
+            <Link
+              href={config.relatedLink.href}
+              className="flex h-11 items-center justify-center rounded-xl border border-white/10 bg-[#202631] px-4 text-sm text-[#C9CDD5]"
+            >
+              {config.relatedLink.label}
+            </Link>
+          )}
+          {config.seedCatalog && (
+            <button
+              type="button"
+              onClick={() => void seedToolCatalog()}
+              disabled={saving}
+              className="flex h-11 items-center justify-center rounded-xl border border-[#9B6DFF]/30 bg-[#9B6DFF]/10 px-4 text-sm font-semibold text-[#B59AFF] disabled:opacity-50"
+            >
+              Cadastrar catálogo inicial
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={startCreate}
+            className="flex h-11 items-center justify-center rounded-xl bg-[#9B6DFF] px-4 text-sm font-semibold text-white"
+          >
+            <Plus size={17} className="mr-2" />
+            Novo registro
+          </button>
+        </div>
       </header>
 
       <div className="mb-4 flex flex-col gap-3 sm:flex-row">
@@ -655,7 +720,19 @@ export function RecordManager({ config }: { config: RecordModuleConfig }) {
                     ) : field.type === "list" ? (
                       <input name={field.name} type="text" defaultValue={Array.isArray(initial) ? initial.join(", ") : String(initial ?? "")} placeholder={field.placeholder} className={baseClass} />
                     ) : (
-                      <input name={field.name} type={field.type ?? "text"} required={field.required} defaultValue={String(initial ?? field.defaultValue ?? "")} placeholder={field.placeholder} step={field.type === "number" ? "any" : undefined} className={baseClass} />
+                      <input
+                        name={field.name}
+                        type={field.type ?? "text"}
+                        required={field.required}
+                        defaultValue={
+                          field.type === "date" && typeof initial === "string"
+                            ? initial.slice(0, 10)
+                            : String(initial ?? field.defaultValue ?? "")
+                        }
+                        placeholder={field.placeholder}
+                        step={field.type === "number" ? "any" : undefined}
+                        className={baseClass}
+                      />
                     )}
                   </label>
                 );
