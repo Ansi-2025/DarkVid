@@ -25,32 +25,17 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { withTimeout } from "@/lib/with-timeout";
+import type {
+  PromptStudioResult,
+  TokenUsage,
+} from "@/lib/prompt-studio-response";
 
-type PromptPlatformRecommendation = {
-  name: string;
-  reason: string;
-  officialUrl: string;
-  freeStatus: string;
-  freeSource: string;
-};
-type PromptStudioResult = {
-  summary: string;
-  prompt: string;
-  negativePrompt: string;
-  referenceInstructions: string;
-  movement: string;
-  camera: string;
-  style: string;
-  duration: string;
-  aspectRatio: string;
-  platformRecommendations: PromptPlatformRecommendation[];
-  nextSteps: string[];
-};
 type ChatMessage = {
   role: "user" | "assistant";
   content: string;
   structured?: PromptStudioResult;
   attachments?: string[];
+  usage?: TokenUsage;
 };
 type Option = { id: string; name: string };
 type ProjectOption = Option & {
@@ -90,6 +75,20 @@ const starters = [
   "Recomende ferramentas para transformar minhas imagens em um vídeo curto.",
   "Crie uma estratégia de produção para este projeto e organize os prompts por cena.",
 ];
+
+function UsageBadge({ usage }: { usage: TokenUsage }) {
+  return (
+    <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1 border-t border-white/8 pt-3 text-[10px] text-[#7D8694]">
+      <span>Consumo desta fala</span>
+      <span>Entrada: {usage.promptTokens} tokens</span>
+      <span>Saída: {usage.completionTokens} tokens</span>
+      <span>Total: {usage.totalTokens} tokens</span>
+      {usage.cachedTokens > 0 && (
+        <span>Cache: {usage.cachedTokens} tokens</span>
+      )}
+    </div>
+  );
+}
 
 function PromptResultCard({
   result,
@@ -468,6 +467,7 @@ export default function AiStudioPage() {
       const result = (await response.json()) as {
         content?: string;
         structured?: PromptStudioResult | null;
+        usage?: TokenUsage | null;
         error?: string;
       };
       if (!response.ok) throw new Error(result.error || "A geração não foi concluída.");
@@ -478,6 +478,7 @@ export default function AiStudioPage() {
           role: "assistant",
           content: result.content!,
           structured: result.structured ?? undefined,
+          usage: result.usage ?? undefined,
         },
       ]);
       setLocalImages([]);
@@ -760,6 +761,9 @@ export default function AiStudioPage() {
                       {copiedIndex === index ? <Check size={13} /> : <Copy size={13} />}
                       {copiedIndex === index ? "Copiado" : "Copiar resposta"}
                     </button>
+                  )}
+                  {message.role === "assistant" && message.usage && (
+                    <UsageBadge usage={message.usage} />
                   )}
                 </div>
               </article>

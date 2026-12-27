@@ -7,6 +7,11 @@ import {
   trimChatHistory,
   type PromptGenerationType,
 } from "@/lib/ai-rules";
+import {
+  parsePromptStudioResult,
+  parseTokenUsage,
+  toConversationalFallback,
+} from "@/lib/prompt-studio-response";
 import { createClient } from "@/lib/supabase/server";
 import { withTimeout } from "@/lib/with-timeout";
 
@@ -29,27 +34,6 @@ type ChatRequest = {
   referenceAssetIds?: unknown;
 };
 
-type PromptPlatformRecommendation = {
-  name: string;
-  reason: string;
-  officialUrl: string;
-  freeStatus: string;
-  freeSource: string;
-};
-
-type PromptStudioResult = {
-  summary: string;
-  prompt: string;
-  negativePrompt: string;
-  referenceInstructions: string;
-  movement: string;
-  camera: string;
-  style: string;
-  duration: string;
-  aspectRatio: string;
-  platformRecommendations: PromptPlatformRecommendation[];
-  nextSteps: string[];
-};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -78,75 +62,6 @@ function asImageDataUrls(value: unknown) {
         item.length <= 12 * 1024 * 1024,
     )
     .slice(0, 4);
-}
-
-function parsePromptStudioResult(value: string): PromptStudioResult | null {
-  try {
-    const cleaned = value
-      .trim()
-      .replace(/^```(?:json)?\s*/i, "")
-      .replace(/\s*```$/i, "");
-    const parsed: unknown = JSON.parse(cleaned);
-    if (!isRecord(parsed)) return null;
-
-    const recommendations = Array.isArray(parsed.platformRecommendations)
-      ? parsed.platformRecommendations
-          .filter(isRecord)
-          .map((item) => ({
-            name: typeof item.name === "string" ? item.name : "",
-            reason: typeof item.reason === "string" ? item.reason : "",
-            officialUrl:
-              typeof item.officialUrl === "string" ? item.officialUrl : "",
-            freeStatus:
-              typeof item.freeStatus === "string"
-                ? item.freeStatus
-                : "não confirmado",
-            freeSource:
-              typeof item.freeSource === "string" ? item.freeSource : "",
-          }))
-          .filter((item) => item.name)
-      : [];
-
-    const prompt =
-      typeof parsed.prompt === "string" ? parsed.prompt.trim() : "";
-    if (!prompt) return null;
-
-    return {
-      summary:
-        typeof parsed.summary === "string"
-          ? parsed.summary.trim()
-          : "Prompt profissional criado.",
-      prompt,
-      negativePrompt:
-        typeof parsed.negativePrompt === "string"
-          ? parsed.negativePrompt.trim()
-          : "",
-      referenceInstructions:
-        typeof parsed.referenceInstructions === "string"
-          ? parsed.referenceInstructions.trim()
-          : "",
-      movement:
-        typeof parsed.movement === "string" ? parsed.movement.trim() : "",
-      camera:
-        typeof parsed.camera === "string" ? parsed.camera.trim() : "",
-      style:
-        typeof parsed.style === "string" ? parsed.style.trim() : "",
-      duration:
-        typeof parsed.duration === "string" ? parsed.duration.trim() : "",
-      aspectRatio:
-        typeof parsed.aspectRatio === "string"
-          ? parsed.aspectRatio.trim()
-          : "",
-      platformRecommendations: recommendations,
-      nextSteps: Array.isArray(parsed.nextSteps)
-        ? parsed.nextSteps.filter(
-            (item): item is string => typeof item === "string",
-          )
-        : [],
-    };
-  } catch {
-    return null;
-  }
 }
 
 function asPromptType(value: unknown): PromptGenerationType | null {
@@ -628,8 +543,10 @@ async function handlePost(request: Request) {
 
     const structured = promptMode ? null : parsePromptStudioResult(message);
     return NextResponse.json({
-      content: structured?.summary || message,
+      content:
+        structured?.summary || toConversationalFallback(message),
       structured,
+      usage: parseTokenUsage(result.usage),
     });
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
