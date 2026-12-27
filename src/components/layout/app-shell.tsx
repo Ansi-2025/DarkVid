@@ -41,7 +41,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  if (pathname === "/login") {
+  if (pathname === "/login" || pathname.startsWith("/studio/editor/")) {
     return <>{children}</>;
   }
 
