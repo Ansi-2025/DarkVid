@@ -48,12 +48,36 @@ describe("prompt studio response parsing", () => {
       negativePrompt: "blur",
       platformRecommendations: [{ name: "Kling AI" }],
     });
+
     const fallback = toConversationalFallback(JSON.stringify(raw));
 
     expect(fallback).toContain("Sugestão criada.");
     expect(fallback).toContain("Prompt pronto:");
     expect(fallback).toContain("Kling AI");
     expect(fallback).not.toContain('\\"summary\\"');
+  });
+
+  it("returns readable text when the model sends plain text", () => {
+    const fallback = toConversationalFallback(
+      "Use uma câmera frontal, luz suave e preserve a identidade do personagem.",
+    );
+
+    expect(fallback).toBe(
+      "Use uma câmera frontal, luz suave e preserve a identidade do personagem.",
+    );
+    expect(fallback).not.toContain("Peça uma nova versão");
+  });
+
+  it("cleans escaped JSON-like text when parsing fails", () => {
+    const fallback = toConversationalFallback(
+      '{"summary":"Prompt criado.","prompt":"A cinematic scene."',
+    );
+
+    expect(fallback).toContain("Prompt criado.");
+    expect(fallback).toContain("Prompt pronto:");
+    expect(fallback).toContain("A cinematic scene.");
+    expect(fallback).not.toContain('"summary"');
+    expect(fallback).not.toContain('\\"');
   });
 
   it("normalizes Flatkey token usage", () => {

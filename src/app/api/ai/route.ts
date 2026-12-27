@@ -144,17 +144,6 @@ async function handlePost(request: Request) {
     );
   }
   const history = trimChatHistory(body.messages);
-  const previousPrompt = [...history].reverse().find((message) => message.role === "user")?.content;
-  if (
-    previousPrompt &&
-    previousPrompt.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR") ===
-      prompt.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLocaleLowerCase("pt-BR")
-  ) {
-    return NextResponse.json(
-      { error: "Essa solicitação já foi enviada nesta conversa. Reformule ou limpe a conversa para evitar uma chamada duplicada." },
-      { status: 409 },
-    );
-  }
 
   const apiKey = process.env.FLATKEY_API_KEY;
   if (!apiKey) {

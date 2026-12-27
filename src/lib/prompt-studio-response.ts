@@ -65,6 +65,23 @@ function parseJsonCandidate(value: string): unknown {
   return null;
 }
 
+function extractJsonStringField(value: string, key: string) {
+  const match = value.match(
+    new RegExp(`"${key}"\\s*:\\s*"((?:\\\\.|[^"\\\\])*)"`),
+  );
+  if (!match) return "";
+
+  try {
+    const parsed: unknown = JSON.parse(`"${match[1]}"`);
+    return typeof parsed === "string" ? parsed : match[1];
+  } catch {
+    return match[1]
+      .replace(/\\n/g, "\n")
+      .replace(/\\"/g, '"')
+      .replace(/\\\\/g, "\\");
+  }
+}
+
 export function parsePromptStudioResult(
   value: string,
 ): PromptStudioResult | null {
@@ -129,9 +146,35 @@ export function parsePromptStudioResult(
 }
 
 export function toConversationalFallback(value: string) {
-  const parsed = parseJsonCandidate(value);
+  let parsed = parseJsonCandidate(value);
   if (!isRecord(parsed)) {
-    return "Não consegui organizar o resultado em blocos. Peça uma nova versão.";
+    const candidate = cleanJsonCandidate(value);
+    const malformedFields = ["summary", "prompt", "negativePrompt"].reduce<
+      Record<string, string>
+    >((fields, key) => {
+      const field = extractJsonStringField(candidate, key);
+      if (field) fields[key] = field;
+      return fields;
+    }, {});
+
+    if (Object.keys(malformedFields).length > 0) {
+      parsed = malformedFields;
+    } else {
+      const cleaned = candidate
+        .replace(/^[\s]*[{"\[]/, "")
+        .replace(/[}\]"\s]*$/, "")
+        .replace(/\\n/g, "\n")
+        .replace(/\\"/g, '"')
+        .replace(/\\t/g, "\t")
+        .trim();
+      if (cleaned.length > 0) {
+        return cleaned;
+      }
+      return "Não consegui organizar o resultado em blocos. Pode reformular o pedido?";
+    }
+  }
+  if (!isRecord(parsed)) {
+    return "Não consegui organizar o resultado em blocos. Pode reformular o pedido?";
   }
 
   const summary =
@@ -160,7 +203,7 @@ export function toConversationalFallback(value: string) {
       : "",
   ].filter(Boolean);
 
-  return sections.join("\n\n");
+  return sections.join("\n\n") || "Prompt profissional criado.";
 }
 
 export function parseTokenUsage(value: unknown): TokenUsage | null {
