@@ -47,6 +47,10 @@ type ChatMessage = {
   structured?: PromptStudioResult;
   attachments?: string[];
   usage?: TokenUsage;
+  referenceAssetIds?: string[];
+  previewImageUrl?: string;
+  previewLoading?: boolean;
+  previewDismissed?: boolean;
 };
 type Option = { id: string; name: string };
 type ProjectOption = Option & {
@@ -110,12 +114,22 @@ function PromptResultCard({
   onEdit,
   onNewVersion,
   onSave,
+  onPreview,
+  onDismissPreview,
+  previewImageUrl,
+  previewLoading,
+  previewDismissed,
 }: {
   result: PromptStudioResult;
   onCopy: () => void;
   onEdit: () => void;
   onNewVersion: () => void;
   onSave: () => void;
+  onPreview: () => void;
+  onDismissPreview: () => void;
+  previewImageUrl?: string;
+  previewLoading?: boolean;
+  previewDismissed?: boolean;
 }) {
   const details = [
     ["Movimento", result.movement],
@@ -262,6 +276,41 @@ function PromptResultCard({
           <Save size={14} /> Salvar
         </button>
       </div>
+
+      {!previewDismissed && !previewImageUrl && (
+        <div className="rounded-xl border border-[#398BFF]/20 bg-[#398BFF]/[0.06] px-4 py-3">
+          <p className="text-xs leading-5 text-[#D8DCE3]">
+            Quer ver uma imagem de exemplo de como o resultado pode ficar com este prompt e suas referências?
+          </p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={onPreview}
+              disabled={previewLoading}
+              className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#398BFF] px-3 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {previewLoading ? "Gerando exemplo..." : "Ver imagem de exemplo"}
+            </button>
+            <button
+              type="button"
+              onClick={onDismissPreview}
+              disabled={previewLoading}
+              className="h-9 rounded-lg border border-white/10 px-3 text-xs text-[#C9CDD5] disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              Não agora
+            </button>
+          </div>
+        </div>
+      )}
+
+      {previewImageUrl && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img
+          src={previewImageUrl}
+          alt="Imagem de exemplo gerada com o prompt e referências"
+          className="max-h-[520px] w-full rounded-xl border border-white/10 object-contain"
+        />
+      )}
     </div>
   );
 }
@@ -501,12 +550,17 @@ export default function AiStudioPage() {
     ];
     setError("");
     setSending(true);
+    const referenceAssetIds = [
+      ...selectedSavedIds,
+      ...localImages.map((image) => image.assetId),
+    ];
     const history = [
       ...messages,
       {
         role: "user" as const,
         content: requestPrompt,
         attachments: attachmentUrls,
+        referenceAssetIds,
       },
     ];
     setMessages(history);
@@ -530,10 +584,7 @@ export default function AiStudioPage() {
             toolId,
             promptType,
             scriptId,
-            referenceAssetIds: [
-              ...selectedSavedIds,
-              ...localImages.map((image) => image.assetId),
-            ],
+            referenceAssetIds,
           }),
         }),
         "Geração da resposta",
@@ -554,6 +605,7 @@ export default function AiStudioPage() {
           content: result.content!,
           structured: result.structured ?? undefined,
           usage: result.usage ?? undefined,
+          referenceAssetIds,
         },
       ]);
       if (chatUserId) {
@@ -564,6 +616,7 @@ export default function AiStudioPage() {
             content: result.content!,
             structured: result.structured ?? undefined,
             usage: result.usage ?? undefined,
+            referenceAssetIds,
           },
         ]);
       }
@@ -596,6 +649,81 @@ export default function AiStudioPage() {
     }
   }
 
+  async function generatePreviewImage(
+        messageIndex: number,
+        result: PromptStudioResult,
+        referenceAssetIds: string[] = [],
+      ) {
+        setError("");
+        setMessages((current) =>
+          current.map((message, index) =>
+            index === messageIndex
+              ? { ...message, previewLoading: true }
+              : message,
+          ),
+        );
+
+        try {
+          const response = await withTimeout(
+            fetch("/api/ai", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                prompt: result.prompt,
+                messages: [],
+                previewImage: true,
+                referenceAssetIds,
+              }),
+            }),
+            "Geração da imagem de exemplo",
+            240000,
+          );
+          const data = (await response.json()) as {
+            imageDataUrl?: string;
+            error?: string;
+          };
+          if (!response.ok || !data.imageDataUrl) {
+            throw new Error(
+              data.error || "Não foi possível gerar a imagem de exemplo.",
+            );
+          }
+          setMessages((current) =>
+            current.map((message, index) =>
+              index === messageIndex
+                ? {
+                    ...message,
+                    previewLoading: false,
+                    previewImageUrl: data.imageDataUrl,
+                  }
+                : message,
+            ),
+          );
+        } catch (previewError) {
+          setMessages((current) =>
+            current.map((message, index) =>
+              index === messageIndex
+                ? { ...message, previewLoading: false }
+                : message,
+            ),
+          );
+          setError(
+            previewError instanceof Error
+              ? previewError.message
+              : "Não foi possível gerar a imagem de exemplo.",
+          );
+        }
+  }
+
+  function dismissPreview(messageIndex: number) {
+        setMessages((current) =>
+          current.map((message, index) =>
+            index === messageIndex
+              ? { ...message, previewDismissed: true }
+              : message,
+          ),
+        );
+  }
+
   async function savePrompt(result: PromptStudioResult) {
     setError("");
     setNotice("");
@@ -605,6 +733,7 @@ export default function AiStudioPage() {
         setError("Supabase não configurado.");
         return;
       }
+
       const { data: sessionData, error: sessionError } = await withTimeout(
         supabase.auth.getSession(),
         "Verificação do login",
@@ -779,7 +908,7 @@ export default function AiStudioPage() {
       </header>
 
       <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
-        <section className="flex min-h-[650px] flex-col overflow-hidden rounded-2xl border border-white/8 bg-[#181C23]">
+        <section className="flex h-[calc(100vh-180px)] min-h-[620px] max-h-[900px] flex-col overflow-hidden rounded-2xl border border-white/8 bg-[#181C23]">
           <div className="flex items-center justify-between border-b border-white/8 px-5 py-4">
             <div className="flex items-center gap-3">
               <div className="grid h-9 w-9 place-items-center rounded-xl bg-[#9B6DFF]/15 text-[#B59AFF]">
@@ -797,7 +926,10 @@ export default function AiStudioPage() {
             </span>
           </div>
 
-          <div ref={scrollRef} className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
+          <div
+            ref={scrollRef}
+            className="min-h-0 flex-1 space-y-4 overflow-y-scroll [scrollbar-gutter:stable] p-4 sm:p-6"
+          >
             {messages.length === 0 && (
               <div className="mx-auto mt-10 max-w-2xl text-center">
                 <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl border border-[#9B6DFF]/20 bg-[#9B6DFF]/10 text-[#B59AFF]">
@@ -845,6 +977,17 @@ export default function AiStudioPage() {
                       onEdit={() => editPrompt(message.structured!)}
                       onNewVersion={() => generateNewVersion(message.structured!)}
                       onSave={() => void savePrompt(message.structured!)}
+                      onPreview={() =>
+                        void generatePreviewImage(
+                          index,
+                          message.structured!,
+                          message.referenceAssetIds,
+                        )
+                      }
+                      onDismissPreview={() => dismissPreview(index)}
+                      previewImageUrl={message.previewImageUrl}
+                      previewLoading={message.previewLoading}
+                      previewDismissed={message.previewDismissed}
                     />
                   ) : (
                     <p className="whitespace-pre-wrap text-sm leading-6">{message.content}</p>

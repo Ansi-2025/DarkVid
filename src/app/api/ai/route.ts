@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import {
   buildAiRules,
   buildPromptGenerationInstructions,
+  imageGenerationModel,
   selectFlatkeyModel,
   trimChatHistory,
   type PromptGenerationType,
@@ -17,6 +18,7 @@ import { createClient } from "@/lib/supabase/server";
 import { withTimeout } from "@/lib/with-timeout";
 
 export const runtime = "nodejs";
+export const maxDuration = 300;
 
 const flatkeyEndpoint = "https://router.flatkey.ai/v1/chat/completions";
 const defaultModel = "gemini-3-flash-preview";
@@ -33,6 +35,7 @@ type ChatRequest = {
   scriptId?: unknown;
   imageDataUrls?: unknown;
   referenceAssetIds?: unknown;
+  previewImage?: unknown;
 };
 
 
@@ -192,6 +195,7 @@ async function handlePost(request: Request) {
   const scriptId = asId(body.scriptId);
   const promptMode = body.mode === "prompt_generation";
   const promptType = asPromptType(body.promptType);
+  const previewImage = body.previewImage === true;
   const referenceDataUrls: string[] = [];
 
   if (referenceAssetIds.length > 0) {
@@ -264,11 +268,13 @@ async function handlePost(request: Request) {
   const requestPrompt =
     prompt ||
     "Analise as imagens de referência e crie prompts profissionais para a criação desejada.";
-  const selectedModel = selectFlatkeyModel(
-    requestPrompt,
-    process.env.FLATKEY_MODEL || defaultModel,
-    promptMode,
-  );
+  const selectedModel = previewImage
+    ? imageGenerationModel
+    : selectFlatkeyModel(
+        requestPrompt,
+        process.env.FLATKEY_MODEL || defaultModel,
+        promptMode,
+      );
 
   if (promptMode && (!projectId || !toolId || !promptType)) {
     return NextResponse.json(
@@ -328,7 +334,16 @@ async function handlePost(request: Request) {
   let systemMessage: string;
   let maxTokens: number;
 
-  if (promptMode && promptType) {
+  if (previewImage) {
+    maxTokens = 1200;
+    systemMessage = [
+      "Você é o gerador de imagem de exemplo do FERANIX.",
+      "Use o prompt fornecido e as imagens de referência para criar uma única imagem de exemplo.",
+      "Preserve as características visuais visíveis nas referências.",
+      "Não invente elementos que não estejam no prompt ou nas referências.",
+      "Não responda com instruções ou JSON. Gere apenas a imagem solicitada.",
+    ].join("\n");
+  } else if (promptMode && promptType) {
     const { data: toolData, error: toolError } = await withTimeout(
       supabase
         .from("tools")
@@ -505,7 +520,10 @@ async function handlePost(request: Request) {
   ];
 
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 60000);
+  const timeoutId = setTimeout(
+    () => controller.abort(),
+    previewImage ? 240000 : 60000,
+  );
   try {
     const upstream = await fetch(flatkeyEndpoint, {
       method: "POST",
@@ -543,21 +561,59 @@ async function handlePost(request: Request) {
     const message = isRecord(firstChoice) && isRecord(firstChoice.message)
       ? firstChoice.message.content
       : undefined;
-    if (typeof message !== "string" || !message.trim()) {
-      return NextResponse.json({ error: "O modelo não retornou texto. Tente reformular a ideia." }, { status: 502 });
+    const imageDataUrl =
+      previewImage &&
+      isRecord(firstChoice) &&
+      isRecord(firstChoice.message) &&
+      Array.isArray(firstChoice.message.images)
+        ? firstChoice.message.images
+            .filter(isRecord)
+            .map((image) => {
+              if (!isRecord(image.image_url)) return "";
+              return typeof image.image_url.url === "string"
+                ? image.image_url.url
+                : "";
+            })
+            .find((url) => url.startsWith("data:image/"))
+        : undefined;
+    if (
+      (!previewImage && (typeof message !== "string" || !message.trim())) ||
+      (previewImage && !imageDataUrl)
+    ) {
+      return NextResponse.json(
+        {
+          error: previewImage
+            ? "O modelo não retornou uma imagem de exemplo. Tente novamente."
+            : "O modelo não retornou texto. Tente reformular a ideia.",
+        },
+        { status: 502 },
+      );
     }
 
-    const structured = promptMode ? null : parsePromptStudioResult(message);
+    const structured =
+      promptMode || previewImage
+        ? null
+        : parsePromptStudioResult(String(message));
     return NextResponse.json({
       content:
-        structured?.summary || toConversationalFallback(message),
+        previewImage
+          ? "Imagem de exemplo criada."
+          : structured?.summary || toConversationalFallback(String(message)),
       structured,
+      imageDataUrl,
       usage: parseTokenUsage(result.usage),
       model: selectedModel,
     });
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {
-      return NextResponse.json({ error: "A geração excedeu 60 segundos. Tente novamente." }, { status: 504 });
+      return NextResponse.json(
+        {
+          error: previewImage
+            ? "A geração de imagem excedeu o tempo disponível. Tente novamente."
+            : "A geração excedeu 60 segundos. Tente novamente.",
+        },
+        { status: 504 },
+      );
     }
     return NextResponse.json({ error: "Não foi possível conectar à Flatkey. Verifique a internet e tente novamente." }, { status: 502 });
   } finally {
