@@ -52,6 +52,9 @@ export async function proxy(request: NextRequest) {
   try {
     const { data, error } = await supabase.auth.getUser();
     if (error) {
+      if (error.name === "AuthSessionMissingError") {
+        return redirectToLogin(request, "login");
+      }
       console.error("Supabase authentication check failed:", error.message);
       return redirectToLogin(request, "auth-error");
     }
