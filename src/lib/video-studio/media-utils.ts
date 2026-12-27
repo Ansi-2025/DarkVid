@@ -26,7 +26,8 @@ export function uploadBlobWithProgress(
   return new Promise<void>((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     onXhr(xhr);
-    xhr.open("POST", signedUrl);
+    xhr.open("PUT", signedUrl);
+    xhr.setRequestHeader("x-upsert", "false");
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) {
         onProgress(Math.round((event.loaded / event.total) * 100));
