@@ -1,0 +1,10 @@
+.env*
+node_modules/
+.next/
+out/
+dist-electron/
+tsconfig.tsbuildinfo
+Person Dark/
+references/
+AGENTS.md
+*.log
