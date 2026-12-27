@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import {
   buildAiRules,
   buildPromptGenerationInstructions,
+  selectFlatkeyModel,
   trimChatHistory,
   type PromptGenerationType,
 } from "@/lib/ai-rules";
@@ -263,6 +264,11 @@ async function handlePost(request: Request) {
   const requestPrompt =
     prompt ||
     "Analise as imagens de referência e crie prompts profissionais para a criação desejada.";
+  const selectedModel = selectFlatkeyModel(
+    requestPrompt,
+    process.env.FLATKEY_MODEL || defaultModel,
+    promptMode,
+  );
 
   if (promptMode && (!projectId || !toolId || !promptType)) {
     return NextResponse.json(
@@ -508,7 +514,7 @@ async function handlePost(request: Request) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: process.env.FLATKEY_MODEL || defaultModel,
+        model: selectedModel,
         messages,
         temperature: 0.6,
         max_tokens: maxTokens,
@@ -547,6 +553,7 @@ async function handlePost(request: Request) {
         structured?.summary || toConversationalFallback(message),
       structured,
       usage: parseTokenUsage(result.usage),
+      model: selectedModel,
     });
   } catch (error) {
     if (error instanceof Error && error.name === "AbortError") {

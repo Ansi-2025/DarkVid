@@ -29,6 +29,17 @@ import type {
   PromptStudioResult,
   TokenUsage,
 } from "@/lib/prompt-studio-response";
+import {
+  clearChatHistory,
+  loadChatHistory,
+  saveChatHistory,
+} from "@/lib/chat-history";
+import { promptExamples } from "@/lib/prompt-examples";
+import {
+  appendSceneShortcut,
+  sceneShortcuts,
+  type SceneShortcutGroup,
+} from "@/lib/scene-shortcuts";
 
 type ChatMessage = {
   role: "user" | "assistant";
@@ -49,6 +60,9 @@ type ScriptOption = {
 };
 type ToolOption = Option & {
   category: string;
+};
+type PersonalPromptOption = Option & {
+  content: string;
 };
 type SavedImage = {
   id: string;
@@ -254,6 +268,7 @@ function PromptResultCard({
 
 export default function AiStudioPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [chatUserId, setChatUserId] = useState("");
   const [prompt, setPrompt] = useState("");
   const [localImages, setLocalImages] = useState<LocalImage[]>([]);
   const [savedImages, setSavedImages] = useState<SavedImage[]>([]);
@@ -262,6 +277,9 @@ export default function AiStudioPage() {
   const [projects, setProjects] = useState<ProjectOption[]>([]);
   const [characters, setCharacters] = useState<Option[]>([]);
   const [tools, setTools] = useState<ToolOption[]>([]);
+  const [personalPrompts, setPersonalPrompts] = useState<
+    PersonalPromptOption[]
+  >([]);
   const [scripts, setScripts] = useState<ScriptOption[]>([]);
   const [projectId, setProjectId] = useState("");
   const [channelId, setChannelId] = useState("");
@@ -308,8 +326,24 @@ export default function AiStudioPage() {
         setError("Entre na sua conta para carregar seus projetos e usar o Estúdio IA.");
         return;
       }
+      setChatUserId(sessionData.session.user.id);
+      try {
+        setMessages(loadChatHistory(sessionData.session.user.id));
+      } catch (historyError) {
+        setError(
+          historyError instanceof Error
+            ? historyError.message
+            : "Não foi possível restaurar o histórico recente.",
+        );
+      }
 
-      const [projectResult, characterResult, toolResult, assetResult] = await Promise.all([
+      const [
+        projectResult,
+        characterResult,
+        toolResult,
+        assetResult,
+        promptResult,
+      ] = await Promise.all([
         withTimeout(
           supabase.from("projects").select("id, name, channel_id, character_id").neq("status", "arquivado").order("updated_at", { ascending: false }),
           "Carregamento dos projetos",
@@ -330,17 +364,32 @@ export default function AiStudioPage() {
             .order("created_at", { ascending: false }),
           "Carregamento das referências visuais",
         ),
+        withTimeout(
+          supabase
+            .from("prompts")
+            .select("id, title, content")
+            .order("updated_at", { ascending: false }),
+          "Carregamento dos prompts pessoais",
+        ),
       ]);
       const failedResult = [
         projectResult,
         characterResult,
         toolResult,
         assetResult,
+        promptResult,
       ].find((result) => result.error);
       if (failedResult?.error) throw new Error(failedResult.error.message);
       setProjects((projectResult.data ?? []) as ProjectOption[]);
       setCharacters((characterResult.data ?? []) as Option[]);
       setTools((toolResult.data ?? []) as ToolOption[]);
+      setPersonalPrompts(
+        (promptResult.data ?? []).map((prompt) => ({
+          id: prompt.id,
+          name: prompt.title,
+          content: prompt.content,
+        })),
+      );
       const assets = (assetResult.data ?? []) as SavedImage[];
       const assetsWithUrls = await Promise.all(
         assets.map(async (asset) => {
@@ -413,6 +462,29 @@ export default function AiStudioPage() {
     void loadScripts(value);
   }
 
+  function insertPromptShortcut(value: string) {
+    if (!value) return;
+    const [source, id] = value.split(":", 2);
+    const selected =
+      source === "official"
+        ? promptExamples.find((example) => example.id === id)?.prompt
+        : personalPrompts.find((prompt) => prompt.id === id)?.content;
+    if (!selected) return;
+
+    setMode("chat");
+    setPrompt(selected);
+    window.setTimeout(() => {
+      document.getElementById("idea-prompt")?.focus();
+    }, 0);
+  }
+
+  function insertSceneShortcut(value: string) {
+    setPrompt((current) => appendSceneShortcut(current, value));
+    window.setTimeout(() => {
+      document.getElementById("idea-prompt")?.focus();
+    }, 0);
+  }
+
   async function sendMessage(message = prompt) {
     const content = message.trim();
     const hasImages = localImages.length > 0 || selectedSavedIds.length > 0;
@@ -441,6 +513,9 @@ export default function AiStudioPage() {
     setPrompt("");
 
     try {
+      if (chatUserId) {
+        saveChatHistory(chatUserId, history);
+      }
       const response = await withTimeout(
         fetch("/api/ai", {
           method: "POST",
@@ -481,6 +556,17 @@ export default function AiStudioPage() {
           usage: result.usage ?? undefined,
         },
       ]);
+      if (chatUserId) {
+        saveChatHistory(chatUserId, [
+          ...history,
+          {
+            role: "assistant",
+            content: result.content!,
+            structured: result.structured ?? undefined,
+            usage: result.usage ?? undefined,
+          },
+        ]);
+      }
       setLocalImages([]);
       setSelectedSavedIds([]);
     } catch (sendError) {
@@ -497,6 +583,17 @@ export default function AiStudioPage() {
     setSelectedSavedIds([]);
     setError("");
     setNotice("");
+    if (chatUserId) {
+      try {
+        clearChatHistory(chatUserId);
+      } catch (historyError) {
+        setError(
+          historyError instanceof Error
+            ? historyError.message
+            : "Não foi possível limpar o histórico recente.",
+        );
+      }
+    }
   }
 
   async function savePrompt(result: PromptStudioResult) {
@@ -828,9 +925,67 @@ export default function AiStudioPage() {
                   }}
                 />
               </div>
-              <span className="text-[10px] text-[#686F7B]">
-                Até 4 imagens · PNG, JPEG ou WebP
-              </span>
+              <label className="flex items-center gap-2 text-[10px] text-[#686F7B]">
+                Inserir prompt pronto
+                <select
+                  value=""
+                  onChange={(event) =>
+                    insertPromptShortcut(event.target.value)
+                  }
+                  className="h-9 max-w-52 rounded-lg border border-white/10 bg-[#202631] px-3 text-xs text-[#D8DCE3]"
+                  aria-label="Inserir prompt pronto no chat"
+                >
+                  <option value="">Escolher...</option>
+                  <optgroup label="Exemplos oficiais">
+                    {promptExamples.map((example) => (
+                      <option
+                        key={example.id}
+                        value={`official:${example.id}`}
+                      >
+                        {example.title}
+                      </option>
+                    ))}
+                  </optgroup>
+                  {personalPrompts.length > 0 && (
+                    <optgroup label="Meus prompts">
+                      {personalPrompts.map((prompt) => (
+                        <option
+                          key={prompt.id}
+                          value={`personal:${prompt.id}`}
+                        >
+                          {prompt.name}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+              </label>
+              <label className="flex items-center gap-2 text-[10px] text-[#686F7B]">
+                Adicionar detalhe da cena
+                <select
+                  value=""
+                  onChange={(event) =>
+                    insertSceneShortcut(event.target.value)
+                  }
+                  className="h-9 max-w-52 rounded-lg border border-white/10 bg-[#202631] px-3 text-xs text-[#D8DCE3]"
+                  aria-label="Adicionar detalhe da cena ao chat"
+                >
+                  <option value="">Escolher...</option>
+                  {(["Câmera", "Hora e iluminação", "Atmosfera"] as SceneShortcutGroup[]).map(
+                    (group) => (
+                      <optgroup key={group} label={group}>
+                        {sceneShortcuts
+                          .filter((shortcut) => shortcut.group === group)
+                          .map((shortcut) => (
+                            <option key={shortcut.id} value={shortcut.id}>
+                              {shortcut.label}
+                            </option>
+                          ))}
+                      </optgroup>
+                    ),
+                  )}
+                </select>
+              </label>
             </div>
             {(localImages.length > 0 || selectedSavedIds.length > 0) && (
               <div className="mb-3 flex flex-wrap gap-2">

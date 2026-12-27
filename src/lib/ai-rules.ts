@@ -1,4 +1,5 @@
 export type AiIntent = "ideas" | "script" | "tools";
+export const imageGenerationModel = "gemini-2.5-flash-image";
 export type PromptGenerationType =
   | "image"
   | "text_to_video"
@@ -82,6 +83,47 @@ function normalize(value: string) {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLocaleLowerCase("pt-BR");
+}
+
+export function selectFlatkeyModel(
+  prompt: string,
+  configuredModel: string,
+  promptMode = false,
+) {
+  if (promptMode) return configuredModel;
+
+  const normalizedPrompt = normalize(prompt);
+  const asksForImageCreation = [
+    "crie uma imagem",
+    "criar uma imagem",
+    "crie imagens",
+    "criar imagens",
+    "gere uma imagem",
+    "gerar uma imagem",
+    "gere imagens",
+    "gerar imagens",
+    "crie uma foto",
+    "criar uma foto",
+    "gere uma foto",
+    "gerar uma foto",
+    "crie uma ilustracao",
+    "criar uma ilustracao",
+    "gere uma ilustracao",
+    "gerar uma ilustracao",
+    "desenhe",
+    "desenhar",
+    "faça uma imagem",
+    "faca uma imagem",
+  ].some((term) => normalizedPrompt.includes(normalize(term)));
+  const asksForPromptInstead =
+    normalizedPrompt.includes("prompt") ||
+    normalizedPrompt.includes("instru") ||
+    normalizedPrompt.includes("analise") ||
+    normalizedPrompt.includes("analise");
+
+  return asksForImageCreation && !asksForPromptInstead
+    ? imageGenerationModel
+    : configuredModel;
 }
 
 function classifyIntent(prompt: string): AiIntent {
