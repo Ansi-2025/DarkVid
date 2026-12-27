@@ -7,17 +7,51 @@ import {
   ArrowUp,
   Check,
   ChevronDown,
+  ChevronRight,
+  Clapperboard,
   Copy,
   ExternalLink,
+  FolderKanban,
+  Image as ImageIcon,
+  Library,
   LoaderCircle,
   MessageSquareText,
+  Paperclip,
+  Pencil,
+  RefreshCw,
   RotateCcw,
+  Save,
   Sparkles,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { withTimeout } from "@/lib/with-timeout";
 
-type ChatMessage = { role: "user" | "assistant"; content: string };
+type PromptPlatformRecommendation = {
+  name: string;
+  reason: string;
+  officialUrl: string;
+  freeStatus: string;
+  freeSource: string;
+};
+type PromptStudioResult = {
+  summary: string;
+  prompt: string;
+  negativePrompt: string;
+  referenceInstructions: string;
+  movement: string;
+  camera: string;
+  style: string;
+  duration: string;
+  aspectRatio: string;
+  platformRecommendations: PromptPlatformRecommendation[];
+  nextSteps: string[];
+};
+type ChatMessage = {
+  role: "user" | "assistant";
+  content: string;
+  structured?: PromptStudioResult;
+  attachments?: string[];
+};
 type Option = { id: string; name: string };
 type ProjectOption = Option & {
   channel_id: string | null;
@@ -31,6 +65,20 @@ type ScriptOption = {
 type ToolOption = Option & {
   category: string;
 };
+type SavedImage = {
+  id: string;
+  name: string;
+  mime_type: string | null;
+  storage_bucket: string;
+  storage_path: string;
+  signedUrl?: string;
+};
+type LocalImage = {
+  id: string;
+  name: string;
+  dataUrl: string;
+  assetId: string;
+};
 type IntegrationStatus = {
   configured: boolean;
   model: string;
@@ -38,16 +86,181 @@ type IntegrationStatus = {
 };
 
 const starters = [
-  "Crie uma ideia de vídeo sobre uma invenção surpreendente que mudou o cotidiano.",
-  "Transforme este tema em um roteiro curto com gancho forte e cenas visuais: ",
-  "Sugira três conceitos de vídeo para a série FERANIX LAB sobre tecnologia.",
+  "Quero criar um vídeo de suspense de 60 segundos sobre uma cidade abandonada.",
+  "Recomende ferramentas para transformar minhas imagens em um vídeo curto.",
+  "Crie uma estratégia de produção para este projeto e organize os prompts por cena.",
 ];
+
+function PromptResultCard({
+  result,
+  onCopy,
+  onEdit,
+  onNewVersion,
+  onSave,
+}: {
+  result: PromptStudioResult;
+  onCopy: () => void;
+  onEdit: () => void;
+  onNewVersion: () => void;
+  onSave: () => void;
+}) {
+  const details = [
+    ["Movimento", result.movement],
+    ["Câmera", result.camera],
+    ["Estilo", result.style],
+    ["Duração", result.duration],
+    ["Proporção", result.aspectRatio],
+  ].filter(([, value]) => value);
+
+  return (
+    <div className="space-y-4">
+      <p className="text-sm leading-6 text-[#E4E7EC]">{result.summary}</p>
+
+      <section className="rounded-xl border border-[#9B6DFF]/25 bg-[#111419] p-4">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#B59AFF]">
+            Prompt principal
+          </h3>
+          <button
+            type="button"
+            onClick={onCopy}
+            className="inline-flex items-center gap-1.5 text-xs text-[#A1A8B3] hover:text-white"
+          >
+            <Copy size={13} /> Copiar
+          </button>
+        </div>
+        <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-[#F3F4F6]">
+          {result.prompt}
+        </p>
+      </section>
+
+      {details.length > 0 && (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {details.map(([label, value]) => (
+            <div
+              key={label}
+              className="rounded-xl border border-white/8 bg-[#181C23] px-3 py-2"
+            >
+              <p className="text-[10px] uppercase tracking-[0.12em] text-[#7D8694]">
+                {label}
+              </p>
+              <p className="mt-1 text-xs leading-5 text-[#D8DCE3]">{value}</p>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {result.negativePrompt && (
+        <div className="rounded-xl border border-white/8 bg-[#181C23] px-3 py-3">
+          <p className="text-[10px] uppercase tracking-[0.12em] text-[#7D8694]">
+            Prompt negativo
+          </p>
+          <p className="mt-1 text-xs leading-5 text-[#D8DCE3]">
+            {result.negativePrompt}
+          </p>
+        </div>
+      )}
+
+      {result.referenceInstructions && (
+        <div className="rounded-xl border border-[#398BFF]/20 bg-[#398BFF]/[0.06] px-3 py-3">
+          <p className="text-[10px] uppercase tracking-[0.12em] text-[#64A3FF]">
+            Como usar as referências
+          </p>
+          <p className="mt-1 text-xs leading-5 text-[#D8DCE3]">
+            {result.referenceInstructions}
+          </p>
+        </div>
+      )}
+
+      {result.platformRecommendations.length > 0 && (
+        <section>
+          <h3 className="text-xs font-semibold text-[#D8DCE3]">
+            Plataformas recomendadas
+          </h3>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            {result.platformRecommendations.map((platform) => (
+              <article
+                key={`${platform.name}-${platform.officialUrl}`}
+                className="rounded-xl border border-white/8 bg-[#181C23] p-3"
+              >
+                <p className="text-sm font-semibold text-[#F3F4F6]">
+                  {platform.name}
+                </p>
+                <p className="mt-1 text-xs leading-5 text-[#A1A8B3]">
+                  {platform.reason}
+                </p>
+                <p className="mt-2 text-[10px] text-[#F8C15B]">
+                  Plano gratuito: {platform.freeStatus}
+                </p>
+                {platform.freeSource && (
+                  <p className="mt-1 break-all text-[10px] text-[#7D8694]">
+                    Fonte: {platform.freeSource}
+                  </p>
+                )}
+                {platform.officialUrl && (
+                  <a
+                    href={platform.officialUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#64A3FF] hover:underline"
+                  >
+                    Abrir plataforma <ExternalLink size={12} />
+                  </a>
+                )}
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {result.nextSteps.length > 0 && (
+        <div className="rounded-xl border border-white/8 bg-[#181C23] px-3 py-3">
+          <p className="text-[10px] uppercase tracking-[0.12em] text-[#7D8694]">
+            Próximos passos
+          </p>
+          <ul className="mt-2 space-y-1 text-xs leading-5 text-[#D8DCE3]">
+            {result.nextSteps.map((step) => (
+              <li key={step}>• {step}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={onEdit}
+          className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/10 px-3 text-xs text-[#C9CDD5] hover:bg-white/[0.04]"
+        >
+          <Pencil size={14} /> Editar
+        </button>
+        <button
+          type="button"
+          onClick={onNewVersion}
+          className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/10 px-3 text-xs text-[#C9CDD5] hover:bg-white/[0.04]"
+        >
+          <RefreshCw size={14} /> Nova versão
+        </button>
+        <button
+          type="button"
+          onClick={onSave}
+          className="inline-flex h-9 items-center gap-2 rounded-lg bg-[#9B6DFF] px-3 text-xs font-semibold text-white"
+        >
+          <Save size={14} /> Salvar
+        </button>
+      </div>
+    </div>
+  );
+}
 
 export default function AiStudioPage() {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [prompt, setPrompt] = useState("");
+  const [localImages, setLocalImages] = useState<LocalImage[]>([]);
+  const [savedImages, setSavedImages] = useState<SavedImage[]>([]);
+  const [selectedSavedIds, setSelectedSavedIds] = useState<string[]>([]);
+  const [referencePanelOpen, setReferencePanelOpen] = useState(false);
   const [projects, setProjects] = useState<ProjectOption[]>([]);
-  const [channels, setChannels] = useState<Option[]>([]);
   const [characters, setCharacters] = useState<Option[]>([]);
   const [tools, setTools] = useState<ToolOption[]>([]);
   const [scripts, setScripts] = useState<ScriptOption[]>([]);
@@ -63,8 +276,10 @@ export default function AiStudioPage() {
   const [loadingScripts, setLoadingScripts] = useState(false);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
   const loadContext = useCallback(async () => {
     setLoadingContext(true);
@@ -95,14 +310,10 @@ export default function AiStudioPage() {
         return;
       }
 
-      const [projectResult, channelResult, characterResult, toolResult] = await Promise.all([
+      const [projectResult, characterResult, toolResult, assetResult] = await Promise.all([
         withTimeout(
           supabase.from("projects").select("id, name, channel_id, character_id").neq("status", "arquivado").order("updated_at", { ascending: false }),
           "Carregamento dos projetos",
-        ),
-        withTimeout(
-          supabase.from("channels").select("id, name").order("name"),
-          "Carregamento dos canais",
         ),
         withTimeout(
           supabase.from("characters").select("id, name").eq("status", "ativo").order("name"),
@@ -112,13 +323,42 @@ export default function AiStudioPage() {
           supabase.from("tools").select("id, name, category").order("name"),
           "Carregamento das ferramentas",
         ),
+        withTimeout(
+          supabase
+            .from("assets")
+            .select("id, name, mime_type, storage_bucket, storage_path")
+            .like("mime_type", "image/%")
+            .order("created_at", { ascending: false }),
+          "Carregamento das referências visuais",
+        ),
       ]);
-      const failedResult = [projectResult, channelResult, characterResult, toolResult].find((result) => result.error);
+      const failedResult = [
+        projectResult,
+        characterResult,
+        toolResult,
+        assetResult,
+      ].find((result) => result.error);
       if (failedResult?.error) throw new Error(failedResult.error.message);
       setProjects((projectResult.data ?? []) as ProjectOption[]);
-      setChannels((channelResult.data ?? []) as Option[]);
       setCharacters((characterResult.data ?? []) as Option[]);
       setTools((toolResult.data ?? []) as ToolOption[]);
+      const assets = (assetResult.data ?? []) as SavedImage[];
+      const assetsWithUrls = await Promise.all(
+        assets.map(async (asset) => {
+          const { data, error: signedUrlError } = await withTimeout(
+            supabase.storage
+              .from(asset.storage_bucket)
+              .createSignedUrl(asset.storage_path, 3600),
+            "Geração do link da referência",
+          );
+          return {
+            ...asset,
+            signedUrl:
+              signedUrlError || !data ? undefined : data.signedUrl,
+          };
+        }),
+      );
+      setSavedImages(assetsWithUrls);
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "Não foi possível carregar o Estúdio IA.");
     } finally {
@@ -176,10 +416,28 @@ export default function AiStudioPage() {
 
   async function sendMessage(message = prompt) {
     const content = message.trim();
-    if (!content || sending) return;
+    const hasImages = localImages.length > 0 || selectedSavedIds.length > 0;
+    if ((!content && !hasImages) || sending) return;
+    const requestPrompt =
+      content ||
+      "Analise as imagens de referência e crie prompts profissionais para a criação desejada.";
+    const attachmentUrls = [
+      ...localImages.map((image) => image.dataUrl),
+      ...savedImages
+        .filter((image) => selectedSavedIds.includes(image.id))
+        .map((image) => image.signedUrl)
+        .filter((url): url is string => Boolean(url)),
+    ];
     setError("");
     setSending(true);
-    const history = [...messages, { role: "user" as const, content }];
+    const history = [
+      ...messages,
+      {
+        role: "user" as const,
+        content: requestPrompt,
+        attachments: attachmentUrls,
+      },
+    ];
     setMessages(history);
     setPrompt("");
 
@@ -189,7 +447,7 @@ export default function AiStudioPage() {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            prompt: content,
+            prompt: requestPrompt,
             messages: messages.slice(-4),
             projectId,
             channelId,
@@ -198,15 +456,32 @@ export default function AiStudioPage() {
             toolId,
             promptType,
             scriptId,
+            referenceAssetIds: [
+              ...selectedSavedIds,
+              ...localImages.map((image) => image.assetId),
+            ],
           }),
         }),
         "Geração da resposta",
         65000,
       );
-      const result = (await response.json()) as { content?: string; error?: string };
+      const result = (await response.json()) as {
+        content?: string;
+        structured?: PromptStudioResult | null;
+        error?: string;
+      };
       if (!response.ok) throw new Error(result.error || "A geração não foi concluída.");
       if (!result.content) throw new Error("A IA retornou uma resposta vazia.");
-      setMessages((current) => [...current, { role: "assistant", content: result.content! }]);
+      setMessages((current) => [
+        ...current,
+        {
+          role: "assistant",
+          content: result.content!,
+          structured: result.structured ?? undefined,
+        },
+      ]);
+      setLocalImages([]);
+      setSelectedSavedIds([]);
     } catch (sendError) {
       setError(sendError instanceof Error ? sendError.message : "Falha inesperada ao gerar a resposta.");
     } finally {
@@ -217,7 +492,157 @@ export default function AiStudioPage() {
   function clearConversation() {
     setMessages([]);
     setPrompt("");
+    setLocalImages([]);
+    setSelectedSavedIds([]);
     setError("");
+    setNotice("");
+  }
+
+  async function savePrompt(result: PromptStudioResult) {
+    setError("");
+    setNotice("");
+    try {
+      const supabase = createClient();
+      if (!supabase) {
+        setError("Supabase não configurado.");
+        return;
+      }
+      const { data: sessionData, error: sessionError } = await withTimeout(
+        supabase.auth.getSession(),
+        "Verificação do login",
+      );
+      if (sessionError || !sessionData.session) {
+        setError(sessionError?.message || "Entre na sua conta para salvar o prompt.");
+        return;
+      }
+      const platform = result.platformRecommendations[0];
+      const { error: insertError } = await withTimeout(
+        supabase.from("prompts").insert({
+          owner_id: sessionData.session.user.id,
+          title: result.summary.slice(0, 120),
+          category: "Outro",
+          content: result.prompt,
+          compatible_tool: platform?.name ?? null,
+          project_id: projectId || null,
+          favorite: false,
+          version: 1,
+        }),
+        "Salvamento do prompt",
+      );
+      if (insertError) {
+        setError(insertError.message);
+        return;
+      }
+      setNotice("Prompt salvo na biblioteca.");
+    } catch (saveError) {
+      setError(
+        saveError instanceof Error
+          ? saveError.message
+          : "Não foi possível salvar o prompt.",
+      );
+    }
+  }
+
+  function editPrompt(result: PromptStudioResult) {
+    setPrompt(result.prompt);
+    window.setTimeout(() => {
+      document.getElementById("idea-prompt")?.focus();
+    }, 0);
+  }
+
+  function generateNewVersion(result: PromptStudioResult) {
+    void sendMessage(
+      `Crie uma nova versão deste prompt, mantendo o objetivo e as referências, mas alterando a abordagem visual e a composição:\n\n${result.prompt}`,
+    );
+  }
+
+  async function addLocalImages(files: FileList | null) {
+    if (!files) return;
+    setError("");
+    const selected = Array.from(files).slice(0, 4);
+    const nextImages: LocalImage[] = [];
+    const supabase = createClient();
+    if (!supabase) {
+      setError("Supabase não configurado.");
+      return;
+    }
+    const { data: sessionData, error: sessionError } =
+      await supabase.auth.getSession();
+    if (sessionError || !sessionData.session) {
+      setError(sessionError?.message || "Entre na sua conta para anexar imagens.");
+      return;
+    }
+    const ownerId = sessionData.session.user.id;
+
+    for (const file of selected) {
+      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+        setError("Envie apenas imagens PNG, JPEG ou WebP.");
+        continue;
+      }
+      if (file.size > 8 * 1024 * 1024) {
+        setError(`"${file.name}" excede o limite de 8 MB por imagem.`);
+        continue;
+      }
+
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(new Error("Não foi possível ler a imagem."));
+        reader.readAsDataURL(file);
+      });
+      const safeName = file.name.replace(/[^\w.-]+/g, "_");
+      const objectPath = `${ownerId}/references/${crypto.randomUUID()}-${safeName}`;
+      const { error: uploadError } = await supabase.storage
+        .from("feranix-assets")
+        .upload(objectPath, file, {
+          contentType: file.type,
+          upsert: false,
+        });
+      if (uploadError) {
+        setError(uploadError.message);
+        continue;
+      }
+
+      const { data: asset, error: assetError } = await supabase
+        .from("assets")
+        .insert({
+          owner_id: ownerId,
+          name: file.name,
+          category: "Referência visual",
+          storage_bucket: "feranix-assets",
+          storage_path: objectPath,
+          mime_type: file.type,
+          size_bytes: file.size,
+        })
+        .select("id")
+        .single();
+      if (assetError || !asset) {
+        await supabase.storage.from("feranix-assets").remove([objectPath]);
+        setError(assetError?.message || "Não foi possível registrar a imagem.");
+        continue;
+      }
+
+      const { data: signedData } = await supabase.storage
+        .from("feranix-assets")
+        .createSignedUrl(objectPath, 3600);
+      const savedImage: SavedImage = {
+        id: asset.id,
+        name: file.name,
+        mime_type: file.type,
+        storage_bucket: "feranix-assets",
+        storage_path: objectPath,
+        signedUrl: signedData?.signedUrl,
+      };
+      setSavedImages((current) => [savedImage, ...current]);
+      nextImages.push({
+        id: crypto.randomUUID(),
+        name: file.name,
+        dataUrl,
+        assetId: asset.id,
+      });
+    }
+
+    setLocalImages((current) => [...current, ...nextImages].slice(-4));
   }
 
   async function copyMessage(content: string, index: number) {
@@ -238,11 +663,11 @@ export default function AiStudioPage() {
       <header className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="mb-2 flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-[#A88AFD]">
-            <Sparkles size={14} /> Pré-produção com IA
+            <Sparkles size={14} /> AI Prompt Studio
           </p>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">Estúdio IA</h1>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-[28px]">Assistente de prompts</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-[#A1A8B3]">
-            Descreva sua ideia. A IA consulta as referências do FERANIX e pode usar o contexto real do seu projeto, canal e personagem.
+            Envie uma ou várias referências, explique o que deseja criar e receba prompts profissionais para usar em plataformas externas.
           </p>
         </div>
         <button
@@ -280,9 +705,9 @@ export default function AiStudioPage() {
                 <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl border border-[#9B6DFF]/20 bg-[#9B6DFF]/10 text-[#B59AFF]">
                   <Sparkles size={24} />
                 </div>
-                <h3 className="mt-4 text-base font-semibold">Vamos transformar sua ideia em vídeo</h3>
+                <h3 className="mt-4 text-base font-semibold">O que você quer criar?</h3>
                 <p className="mt-2 text-sm leading-6 text-[#A1A8B3]">
-                  Peça um conceito, roteiro por cenas, narração, prompts visuais ou uma recomendação de ferramentas. As condições comerciais são tratadas como não verificadas até consulta oficial.
+                  Descreva o objetivo, o estilo, o movimento ou a composição. Você pode anexar referências e começar sem escolher projeto ou personagem.
                 </p>
                 <div className="mt-5 grid gap-2 text-left">
                   {starters.map((starter) => (
@@ -302,8 +727,31 @@ export default function AiStudioPage() {
             {messages.map((message, index) => (
               <article key={`${index}-${message.role}`} className={`flex ${message.role === "user" ? "justify-end" : "justify-start"}`}>
                 <div className={`max-w-[92%] rounded-2xl px-4 py-3 sm:max-w-[85%] ${message.role === "user" ? "bg-[#392B60] text-white" : "border border-white/8 bg-[#202631] text-[#E4E7EC]"}`}>
-                  <p className="whitespace-pre-wrap text-sm leading-6">{message.content}</p>
-                  {message.role === "assistant" && (
+                  {message.attachments && message.attachments.length > 0 && (
+                    <div className="mb-3 grid grid-cols-2 gap-2">
+                      {message.attachments.map((url, attachmentIndex) => (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img
+                          key={`${url.slice(-24)}-${attachmentIndex}`}
+                          src={url}
+                          alt=""
+                          className="h-24 w-full rounded-lg object-cover"
+                        />
+                      ))}
+                    </div>
+                  )}
+                  {message.structured ? (
+                    <PromptResultCard
+                      result={message.structured}
+                      onCopy={() => void copyMessage(message.structured!.prompt, index)}
+                      onEdit={() => editPrompt(message.structured!)}
+                      onNewVersion={() => generateNewVersion(message.structured!)}
+                      onSave={() => void savePrompt(message.structured!)}
+                    />
+                  ) : (
+                    <p className="whitespace-pre-wrap text-sm leading-6">{message.content}</p>
+                  )}
+                  {message.role === "assistant" && !message.structured && (
                     <button
                       type="button"
                       onClick={() => void copyMessage(message.content, index)}
@@ -332,6 +780,11 @@ export default function AiStudioPage() {
                 </div>
               </div>
             )}
+            {notice && (
+              <p role="status" className="rounded-xl border border-green-400/20 bg-green-500/10 px-4 py-3 text-sm text-green-300">
+                {notice}
+              </p>
+            )}
           </div>
 
           <form
@@ -341,6 +794,133 @@ export default function AiStudioPage() {
             }}
             className="border-t border-white/8 p-4 sm:p-5"
           >
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/10 px-3 text-xs text-[#C9CDD5] hover:bg-white/[0.04]"
+                >
+                  <Paperclip size={15} />
+                  Anexar imagens
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setReferencePanelOpen((value) => !value)}
+                  className="inline-flex h-9 items-center gap-2 rounded-lg border border-white/10 px-3 text-xs text-[#C9CDD5] hover:bg-white/[0.04]"
+                >
+                  <ImageIcon size={15} />
+                  Referências salvas
+                </button>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  multiple
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  onChange={(event) => {
+                    void addLocalImages(event.currentTarget.files);
+                    event.currentTarget.value = "";
+                  }}
+                />
+              </div>
+              <span className="text-[10px] text-[#686F7B]">
+                Até 4 imagens · PNG, JPEG ou WebP
+              </span>
+            </div>
+            {(localImages.length > 0 || selectedSavedIds.length > 0) && (
+              <div className="mb-3 flex flex-wrap gap-2">
+                {localImages.map((image) => (
+                  <span
+                    key={image.id}
+                    className="inline-flex max-w-52 items-center gap-2 rounded-lg border border-white/10 bg-[#202631] px-2 py-1 text-[10px] text-[#C9CDD5]"
+                  >
+                    <span className="truncate">{image.name}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setLocalImages((current) =>
+                          current.filter((item) => item.id !== image.id),
+                        )
+                      }
+                      aria-label={`Remover ${image.name}`}
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+                {savedImages
+                  .filter((image) => selectedSavedIds.includes(image.id))
+                  .map((image) => (
+                    <span
+                      key={image.id}
+                      className="inline-flex max-w-52 items-center gap-2 rounded-lg border border-[#9B6DFF]/30 bg-[#9B6DFF]/10 px-2 py-1 text-[10px] text-[#D8DCE3]"
+                    >
+                      <span className="truncate">{image.name}</span>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setSelectedSavedIds((current) =>
+                            current.filter((id) => id !== image.id),
+                          )
+                        }
+                        aria-label={`Remover ${image.name}`}
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+              </div>
+            )}
+            {referencePanelOpen && (
+              <div className="mb-3 max-h-56 overflow-y-auto rounded-xl border border-white/10 bg-[#111419] p-3">
+                {savedImages.length === 0 ? (
+                  <p className="text-xs text-[#7D8694]">
+                    Nenhuma imagem salva na biblioteca.
+                  </p>
+                ) : (
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {savedImages.map((image) => {
+                      const selected = selectedSavedIds.includes(image.id);
+                      return (
+                        <button
+                          key={image.id}
+                          type="button"
+                          onClick={() =>
+                            setSelectedSavedIds((current) =>
+                              selected
+                                ? current.filter((id) => id !== image.id)
+                                : [...current, image.id].slice(-4),
+                            )
+                          }
+                          className={`overflow-hidden rounded-lg border text-left ${
+                            selected
+                              ? "border-[#9B6DFF] bg-[#9B6DFF]/10"
+                              : "border-white/10 bg-[#202631]"
+                          }`}
+                        >
+                          {image.signedUrl ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={image.signedUrl}
+                              alt=""
+                              className="h-16 w-full object-cover"
+                            />
+                          ) : (
+                            <div className="grid h-16 place-items-center text-[#7D8694]">
+                              <ImageIcon size={18} />
+                            </div>
+                          )}
+                          <span className="block truncate px-2 py-1.5 text-[10px] text-[#C9CDD5]">
+                            {image.name}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
             <label htmlFor="idea-prompt" className="sr-only">Sua ideia para o vídeo</label>
             <textarea
               id="idea-prompt"
@@ -354,11 +934,7 @@ export default function AiStudioPage() {
               }}
               maxLength={6000}
               rows={3}
-              placeholder={
-                promptMode
-                  ? "Ex.: Gere prompts para a cena 1, preservando a aparência do personagem e a continuidade..."
-                  : "Ex.: Quero um vídeo curto mostrando como uma ponte levadiça funciona, com um gancho visual e explicação simples..."
-              }
+              placeholder="Ex.: Crie prompts para transformar estas imagens em um vídeo cinematográfico de 15 segundos..."
               className="max-h-48 min-h-24 w-full resize-y rounded-xl border border-white/10 bg-[#111419] px-4 py-3 text-sm leading-6 text-white outline-none placeholder:text-[#686F7B] focus:border-[#9B6DFF]/60"
             />
             <div className="mt-3 flex items-center justify-between gap-3">
@@ -367,12 +943,12 @@ export default function AiStudioPage() {
                 type="submit"
                 disabled={
                   sending ||
-                  !prompt.trim() ||
+                  (!prompt.trim() && localImages.length === 0 && selectedSavedIds.length === 0) ||
                   (promptMode && (!projectId || !scriptId || !toolId || !promptType))
                 }
                 className="inline-flex h-10 items-center gap-2 rounded-xl bg-[#9B6DFF] px-4 text-sm font-semibold text-white transition hover:bg-[#A87DFF] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                {sending ? "Gerando..." : "Gerar"}
+                {sending ? "Criando prompts..." : "Criar prompts"}
                 {sending ? <LoaderCircle size={15} className="animate-spin" /> : <ArrowUp size={15} />}
               </button>
             </div>
@@ -381,24 +957,51 @@ export default function AiStudioPage() {
 
         <aside className="space-y-4">
           <section className="rounded-2xl border border-white/8 bg-[#181C23] p-5">
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-semibold">Contexto da produção</h2>
-              <ChevronDown size={16} className="text-[#7D8694]" />
-            </div>
-            <p className="mt-1 text-xs leading-5 text-[#7D8694]">Os registros selecionados vão ao modelo. O motor filtra as referências pelo tema e limita o histórico e o tamanho da resposta.</p>
-
-            <label className="mt-4 block text-xs font-medium text-[#A1A8B3]">
-              Tipo de geração
-              <select
-                value={mode}
-                onChange={(event) => setMode(event.target.value as "chat" | "prompt_generation")}
-                disabled={loadingContext}
-                className="mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-[#202631] px-3 text-sm text-white outline-none focus:border-[#9B6DFF]"
+            <h2 className="text-sm font-semibold">Acesso rápido</h2>
+            <p className="mt-1 text-xs leading-5 text-[#7D8694]">
+              Abra o módulo necessário sem interromper a conversa.
+            </p>
+            <div className="mt-4 grid gap-2">
+              <Link
+                href="/projetos"
+                className="flex items-center rounded-xl border border-white/8 bg-[#202631] px-3 py-3 text-sm text-[#D8DCE3] hover:border-[#9B6DFF]/40"
               >
-                <option value="chat">Conversa e roteiro</option>
-                <option value="prompt_generation">Gerar prompts profissionais</option>
-              </select>
-            </label>
+                <FolderKanban size={17} className="text-[#A88AFD]" />
+                <span className="ml-3">Meus projetos</span>
+                <ChevronRight size={15} className="ml-auto text-[#686F7B]" />
+              </Link>
+              <Link
+                href="/ferramentas"
+                className="flex items-center rounded-xl border border-white/8 bg-[#202631] px-3 py-3 text-sm text-[#D8DCE3] hover:border-[#9B6DFF]/40"
+              >
+                <Library size={17} className="text-[#64A3FF]" />
+                <span className="ml-3">Ferramentas externas</span>
+                <ChevronRight size={15} className="ml-auto text-[#686F7B]" />
+              </Link>
+              <Link
+                href="/arquivos"
+                className="flex items-center rounded-xl border border-white/8 bg-[#202631] px-3 py-3 text-sm text-[#D8DCE3] hover:border-[#9B6DFF]/40"
+              >
+                <ImageIcon size={17} className="text-[#A6D85A]" />
+                <span className="ml-3">Referências visuais</span>
+                <ChevronRight size={15} className="ml-auto text-[#686F7B]" />
+              </Link>
+              <Link
+                href="/prompts"
+                className="flex items-center rounded-xl border border-white/8 bg-[#202631] px-3 py-3 text-sm text-[#D8DCE3] hover:border-[#9B6DFF]/40"
+              >
+                <Clapperboard size={17} className="text-[#F8C15B]" />
+                <span className="ml-3">Biblioteca de prompts</span>
+                <ChevronRight size={15} className="ml-auto text-[#686F7B]" />
+              </Link>
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-white/8 bg-[#181C23] p-5">
+            <h2 className="text-sm font-semibold">Contexto opcional</h2>
+            <p className="mt-1 text-xs leading-5 text-[#7D8694]">
+              Você pode conversar sem selecionar nada. Use o contexto apenas quando quiser orientar a resposta.
+            </p>
 
             <label className="mt-4 block text-xs font-medium text-[#A1A8B3]">
               Projeto
@@ -409,74 +1012,11 @@ export default function AiStudioPage() {
                 className="mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-[#202631] px-3 text-sm text-white outline-none focus:border-[#9B6DFF]"
               >
                 <option value="">Sem projeto</option>
-                {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
-              </select>
-            </label>
-
-            {promptMode && (
-              <>
-                <label className="mt-3 block text-xs font-medium text-[#A1A8B3]">
-                  Roteiro existente
-                  <select
-                    value={scriptId}
-                    onChange={(event) => setScriptId(event.target.value)}
-                    disabled={loadingContext || loadingScripts || !projectId}
-                    className="mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-[#202631] px-3 text-sm text-white outline-none focus:border-[#9B6DFF]"
-                  >
-                    <option value="">Selecione um roteiro</option>
-                    {scripts.map((script) => (
-                      <option key={script.id} value={script.id}>
-                        {script.title || "Roteiro sem título"}{script.approved ? " · aprovado" : ""}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <label className="mt-3 block text-xs font-medium text-[#A1A8B3]">
-                  Ferramenta
-                  <select
-                    value={toolId}
-                    onChange={(event) => setToolId(event.target.value)}
-                    disabled={loadingContext}
-                    className="mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-[#202631] px-3 text-sm text-white outline-none focus:border-[#9B6DFF]"
-                  >
-                    <option value="">Selecione uma ferramenta</option>
-                    {tools.map((tool) => <option key={tool.id} value={tool.id}>{tool.name} · {tool.category}</option>)}
-                  </select>
-                </label>
-
-                <label className="mt-3 block text-xs font-medium text-[#A1A8B3]">
-                  Tipo de prompt
-                  <select
-                    value={promptType}
-                    onChange={(event) => setPromptType(event.target.value)}
-                    disabled={loadingContext}
-                    className="mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-[#202631] px-3 text-sm text-white outline-none focus:border-[#9B6DFF]"
-                  >
-                    <option value="">Selecione o tipo</option>
-                    <option value="image">Geração de imagens</option>
-                    <option value="text_to_video">Text-to-Video</option>
-                    <option value="image_to_video">Image-to-Video</option>
-                    <option value="continuity">Continuidade visual</option>
-                    <option value="narration">Narração</option>
-                    <option value="audio">Trilha e efeitos sonoros</option>
-                    <option value="editing">Edição</option>
-                    <option value="thumbnail">Thumbnail</option>
-                  </select>
-                </label>
-              </>
-            )}
-
-            <label className="mt-3 block text-xs font-medium text-[#A1A8B3]">
-              Canal
-              <select
-                value={channelId}
-                onChange={(event) => setChannelId(event.target.value)}
-                disabled={loadingContext}
-                className="mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-[#202631] px-3 text-sm text-white outline-none focus:border-[#9B6DFF]"
-              >
-                <option value="">Sem canal</option>
-                {channels.map((channel) => <option key={channel.id} value={channel.id}>{channel.name}</option>)}
+                {projects.map((project) => (
+                  <option key={project.id} value={project.id}>
+                    {project.name}
+                  </option>
+                ))}
               </select>
             </label>
 
@@ -489,67 +1029,118 @@ export default function AiStudioPage() {
                 className="mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-[#202631] px-3 text-sm text-white outline-none focus:border-[#9B6DFF]"
               >
                 <option value="">Sem personagem</option>
-                {characters.map((character) => <option key={character.id} value={character.id}>{character.name}</option>)}
+                {characters.map((character) => (
+                  <option key={character.id} value={character.id}>
+                    {character.name}
+                  </option>
+                ))}
               </select>
             </label>
+
             {selectedProject && (
               <p className="mt-3 text-xs text-[#7D8694]">
-                {selectedProject.channel_id || selectedProject.character_id ? "Canal e personagem associados foram selecionados automaticamente quando disponíveis." : "Este projeto ainda não tem canal ou personagem associados."}
+                {selectedProject.channel_id || selectedProject.character_id
+                  ? "Canal e personagem associados podem ser usados automaticamente."
+                  : "Este projeto ainda não possui canal ou personagem associado."}
               </p>
             )}
+
+            <details className="mt-4 border-t border-white/8 pt-4">
+              <summary className="flex cursor-pointer list-none items-center justify-between text-xs font-medium text-[#C9CDD5]">
+                Geração avançada de prompts
+                <ChevronDown size={15} className="text-[#7D8694]" />
+              </summary>
+              <div className="mt-4">
+                <label className="block text-xs font-medium text-[#A1A8B3]">
+                  Tipo de geração
+                  <select
+                    value={mode}
+                    onChange={(event) =>
+                      setMode(event.target.value as "chat" | "prompt_generation")
+                    }
+                    disabled={loadingContext}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-[#202631] px-3 text-sm text-white outline-none focus:border-[#9B6DFF]"
+                  >
+                    <option value="chat">Conversa e roteiro</option>
+                    <option value="prompt_generation">Gerar prompts profissionais</option>
+                  </select>
+                </label>
+
+                {promptMode && (
+                  <>
+                    <label className="mt-3 block text-xs font-medium text-[#A1A8B3]">
+                      Roteiro
+                      <select
+                        value={scriptId}
+                        onChange={(event) => setScriptId(event.target.value)}
+                        disabled={loadingContext || loadingScripts || !projectId}
+                        className="mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-[#202631] px-3 text-sm text-white outline-none focus:border-[#9B6DFF]"
+                      >
+                        <option value="">Selecione um roteiro</option>
+                        {scripts.map((script) => (
+                          <option key={script.id} value={script.id}>
+                            {script.title || "Roteiro sem título"}
+                            {script.approved ? " · aprovado" : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="mt-3 block text-xs font-medium text-[#A1A8B3]">
+                      Ferramenta
+                      <select
+                        value={toolId}
+                        onChange={(event) => setToolId(event.target.value)}
+                        disabled={loadingContext}
+                        className="mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-[#202631] px-3 text-sm text-white outline-none focus:border-[#9B6DFF]"
+                      >
+                        <option value="">Selecione uma ferramenta</option>
+                        {tools.map((tool) => (
+                          <option key={tool.id} value={tool.id}>
+                            {tool.name} · {tool.category}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="mt-3 block text-xs font-medium text-[#A1A8B3]">
+                      Tipo de prompt
+                      <select
+                        value={promptType}
+                        onChange={(event) => setPromptType(event.target.value)}
+                        disabled={loadingContext}
+                        className="mt-1.5 h-10 w-full rounded-lg border border-white/10 bg-[#202631] px-3 text-sm text-white outline-none focus:border-[#9B6DFF]"
+                      >
+                        <option value="">Selecione o tipo</option>
+                        <option value="image">Geração de imagens</option>
+                        <option value="text_to_video">Text-to-Video</option>
+                        <option value="image_to_video">Image-to-Video</option>
+                        <option value="continuity">Continuidade visual</option>
+                        <option value="narration">Narração</option>
+                        <option value="audio">Trilha e efeitos sonoros</option>
+                        <option value="editing">Edição</option>
+                        <option value="thumbnail">Thumbnail</option>
+                      </select>
+                    </label>
+                  </>
+                )}
+              </div>
+            </details>
           </section>
 
-          <section className="rounded-2xl border border-white/8 bg-[#181C23] p-5">
-            <h2 className="text-sm font-semibold">Integração</h2>
-            <dl className="mt-4 space-y-3">
-              <div className="flex items-center justify-between gap-2 text-sm">
-                <dt className="text-[#7D8694]">Provedor</dt>
-                <dd className="text-[#D8DCE3]">Flatkey</dd>
-              </div>
-              <div className="flex items-center justify-between gap-2 text-sm">
-                <dt className="text-[#7D8694]">Modelo</dt>
-                <dd className="max-w-40 break-all text-right text-[#D8DCE3]">{integration?.model ?? "Verificando..."}</dd>
-              </div>
-              <div className="flex items-center justify-between gap-2 text-sm">
-                <dt className="text-[#7D8694]">Chave</dt>
-                <dd className={integration?.configured ? "text-[#A6D85A]" : "text-[#F8C15B]"}>
-                  {integration?.configured ? "Presente · não testada" : "Não configurada"}
-                </dd>
-              </div>
-              <div className="flex items-center justify-between gap-2 text-sm">
-                <dt className="text-[#7D8694]">Referências</dt>
-                <dd className={integration?.referencesAvailable ? "text-[#A6D85A]" : "text-red-300"}>
-                  {integration?.referencesAvailable ? "Disponíveis" : "Não encontradas"}
-                </dd>
-              </div>
-            </dl>
+          <section className="rounded-2xl border border-[#398BFF]/15 bg-[#398BFF]/[0.05] p-5">
+            <h2 className="text-sm font-semibold text-[#D8DCE3]">Flatkey</h2>
+            <p className="mt-2 text-xs leading-5 text-[#A1A8B3]">
+              {integration?.configured
+                ? `Modelo ${integration.model} disponível.`
+                : "A integração será exibida como indisponível até a chave ser configurada."}
+            </p>
             <a
               href="https://docs.flatkey.ai/"
               target="_blank"
               rel="noreferrer"
-              className="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-[#64A3FF] hover:underline"
+              className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#64A3FF] hover:underline"
             >
               Documentação Flatkey <ExternalLink size={12} />
             </a>
-            <button
-              type="button"
-              onClick={() => void sendMessage('Responda somente: "Teste Flatkey concluído."')}
-              disabled={sending || !integration?.configured}
-              className="mt-4 flex h-10 w-full items-center justify-center gap-2 rounded-xl border border-[#398BFF]/20 bg-[#398BFF]/10 px-3 text-xs font-semibold text-[#8DBEFF] transition hover:bg-[#398BFF]/15 disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              Testar integração (usa tokens)
-            </button>
-            <p className="mt-2 text-[11px] leading-4 text-[#7D8694]">O teste faz uma solicitação real ao modelo e pode consumir saldo Flatkey.</p>
-          </section>
-
-          <section className="rounded-2xl border border-[#398BFF]/15 bg-[#398BFF]/[0.05] p-5">
-            <h2 className="text-sm font-semibold text-[#D8DCE3]">Referências do FERANIX</h2>
-            <p className="mt-2 text-sm leading-6 text-[#A1A8B3]">
-              A transcrição de planejamento é consultada pelo backend em cada solicitação. Dados sobre preços, limites e licenças podem estar desatualizados e não são tratados como confirmação atual.
-            </p>
-            <Link href="/conhecimento" className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-[#64A3FF] hover:underline">
-              Gerenciar documentos <ExternalLink size={12} />
-            </Link>
           </section>
         </aside>
       </div>

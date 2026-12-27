@@ -152,16 +152,16 @@ export function buildAiRules(prompt: string, transcription: string) {
   const intent = classifyIntent(prompt);
   const intentGuidance: Record<AiIntent, { maxTokens: number; instructions: string }> = {
     ideas: {
-      maxTokens: 700,
-      instructions: "O usuário pediu uma ideia ou fez uma solicitação ampla. Dê no máximo 3 ideias breves com um gancho cada; não escreva roteiro completo nem prompts detalhados sem pedido explícito.",
+      maxTokens: 1800,
+      instructions: "O usuário pediu uma ideia ou fez uma solicitação ampla. Transforme a solicitação em um prompt profissional para uma plataforma externa. Explique a intenção em português, mas mantenha o prompt principal pronto para copiar. Não gere mídia.",
     },
     script: {
       maxTokens: 1800,
-      instructions: "O usuário pediu produção. Entregue somente as partes solicitadas; para roteiro, use até 5 cenas com visual e narração concisos. Inclua prompts de geração ou ferramentas apenas se forem pedidos ou necessários.",
+      instructions: "O usuário pediu um prompt para uma criação audiovisual. Não escreva roteiro completo. Produza o prompt principal, detalhes de movimento, câmera, estilo, iluminação, duração, proporção e restrições quando aplicáveis.",
     },
     tools: {
-      maxTokens: 650,
-      instructions: "O usuário pediu recomendação de ferramentas. Indique no máximo 3 opções, explique brevemente o encaixe e sinalize que disponibilidade, preço, créditos e licenças atuais precisam ser confirmados. Não gere roteiro se não foi pedido.",
+      maxTokens: 1800,
+      instructions: "O usuário pediu recomendação de ferramentas. Recomende somente plataformas presentes no catálogo fornecido. Explique o encaixe, indique o link oficial e marque plano gratuito, créditos e limitações como não confirmados quando não houver fonte.",
     },
   };
   const rules = intentGuidance[intent];

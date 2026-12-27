@@ -21,19 +21,22 @@ import {
   X,
 } from "lucide-react";
 
-const navigation = [
+const primaryNavigation = [
+  { name: "Assistente IA", href: "/ia", icon: Sparkles },
+  { name: "Meus Projetos", href: "/projetos", icon: FolderKanban },
+  { name: "Referências Visuais", href: "/arquivos", icon: Image },
+  { name: "Ferramentas", href: "/ferramentas", icon: Library },
+  { name: "Biblioteca de Prompts", href: "/prompts", icon: Clapperboard },
+  { name: "Publicações", href: "/publicacoes", icon: MessageSquareText },
   { name: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+];
+
+const secondaryNavigation = [
   { name: "Personagens", href: "/personagens", icon: UserRound },
   { name: "Canais", href: "/canais", icon: Blocks },
   { name: "Roteiros", href: "/roteiros", icon: FileText },
   { name: "Storyboard", href: "/storyboard", icon: Clapperboard },
-  { name: "Arquivos", href: "/arquivos", icon: Image },
   { name: "Conhecimento", href: "/conhecimento", icon: BookOpen },
-  { name: "Ferramentas", href: "/ferramentas", icon: Library },
-  { name: "Projetos", href: "/projetos", icon: FolderKanban },
-  { name: "Biblioteca", href: "/prompts", icon: Clapperboard },
-  { name: "Publicações", href: "/publicacoes", icon: MessageSquareText },
-  { name: "Estúdio IA", href: "/ia", icon: Sparkles },
 ];
 
 export function AppShell({ children }: { children: React.ReactNode }) {
@@ -75,7 +78,38 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
           <nav className="flex-1 overflow-y-auto px-3 py-4">
             <div className="space-y-1">
-              {navigation.map((item) => {
+              {primaryNavigation.map((item) => {
+                const active =
+                  pathname === item.href ||
+                  (item.href !== "/dashboard" && pathname.startsWith(item.href));
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileOpen(false)}
+                    title={collapsed ? item.name : undefined}
+                    className={`group flex h-11 items-center rounded-xl px-3 text-sm transition ${
+                      active
+                        ? "bg-[#252B36] text-white shadow-[inset_3px_0_0_#9B6DFF]"
+                        : "text-[#A1A8B3] hover:bg-white/[0.04] hover:text-[#F3F4F6]"
+                    }`}
+                  >
+                    <Icon
+                      size={18}
+                      className={active ? "text-[#A88AFD]" : "text-[#7D8694]"}
+                    />
+                    {!collapsed && <span className="ml-3">{item.name}</span>}
+                  </Link>
+                );
+              })}
+              <div className="my-3 border-t border-white/8" />
+              {!collapsed && (
+                <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-[#686F7B]">
+                  Apoio à produção
+                </p>
+              )}
+              {secondaryNavigation.map((item) => {
                 const active =
                   pathname === item.href ||
                   (item.href !== "/dashboard" && pathname.startsWith(item.href));
