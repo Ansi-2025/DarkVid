@@ -21,6 +21,8 @@ Em desenvolvimento, crie `.env.local` na raiz do projeto com `NEXT_PUBLIC_SUPABA
 
 Na versão Electron empacotada, o aplicativo lê `.env.local` ou `.env` do diretório de dados do usuário do Electron (`app.getPath("userData")`). Reinicie o aplicativo depois de alterar essas configurações. O cliente recebe a URL e a chave publicável do servidor local em tempo de execução; não coloque chaves privilegiadas nesse arquivo.
 
+O Electron mantém sua própria sessão autenticada, separada do navegador. Entre uma vez na janela do aplicativo; a sessão é persistida localmente entre reinicializações.
+
 ## Publicar a versão web na Vercel
 
 Importe este repositório na Vercel. O framework Next.js e o comando de build (`npm run build`) são detectados pelo projeto.

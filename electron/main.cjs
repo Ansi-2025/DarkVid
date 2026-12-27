@@ -1,4 +1,4 @@
-const { app, BrowserWindow, dialog, shell } = require("electron");
+const { app, BrowserWindow, dialog, session, shell } = require("electron");
 const fs = require("fs");
 const path = require("path");
 const { fork } = require("child_process");
@@ -104,6 +104,7 @@ async function createWindow() {
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
+      session: session.fromPartition("persist:feranix"),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
