@@ -107,6 +107,17 @@ export function EditorShell({
     if (asset) timelineEditor.addClip(asset, trackId, startFrame);
   }
 
+  function handleQuickAddAsset(assetId: string, trackId: string) {
+    const asset = mediaAssets.assets.find((item) => item.id === assetId);
+    if (asset) {
+      timelineEditor.addClip(
+        asset,
+        trackId,
+        timelineEditor.timeline.playheadFrame,
+      );
+    }
+  }
+
   function handleExit() {
     if (
       autosave.dirty &&
@@ -199,6 +210,7 @@ export function EditorShell({
           isUploading={mediaAssets.isUploading}
           onImport={(files) => void mediaAssets.importFiles(files)}
           onCancelUploads={mediaAssets.cancelUploads}
+          onAddAsset={handleQuickAddAsset}
         />
         <PreviewMonitor
           ref={previewRef}

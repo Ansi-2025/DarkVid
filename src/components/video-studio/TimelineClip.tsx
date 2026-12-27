@@ -2,6 +2,11 @@
 
 import type { TimelineClip as TimelineClipType } from "@/lib/video-studio/editor-types";
 import { snapFrame } from "@/lib/video-studio/timeline-utils";
+import {
+  ContextMenu,
+  type ContextMenuItem,
+} from "@/components/video-studio/ContextMenu";
+import { useState } from "react";
 
 type TimelineClipProps = {
   clip: TimelineClipType;
@@ -20,6 +25,9 @@ type TimelineClipProps = {
     sourceStartFrame: number,
   ) => void;
   onResizeCommit: () => void;
+  onSplit: () => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
 };
 
 export function TimelineClip({
@@ -34,7 +42,33 @@ export function TimelineClip({
   onResizeStart,
   onResizePreview,
   onResizeCommit,
+  onSplit,
+  onDuplicate,
+  onDelete,
 }: TimelineClipProps) {
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+  } | null>(null);
+
+  const contextMenuItems: ContextMenuItem[] = [
+    {
+      label: "Dividir no playhead",
+      shortcut: "S",
+      onClick: onSplit,
+    },
+    {
+      label: "Duplicar clipe",
+      shortcut: "Ctrl+D",
+      onClick: onDuplicate,
+    },
+    {
+      label: "Excluir clipe",
+      shortcut: "Delete",
+      danger: true,
+      onClick: onDelete,
+    },
+  ];
   function startMove(event: React.PointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return;
     event.preventDefault();
@@ -140,6 +174,12 @@ export function TimelineClip({
         if (event.key === "Enter" || event.key === " ") onSelect(clip.id);
       }}
       onPointerDown={startMove}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        onSelect(clip.id);
+        setContextMenu({ x: event.clientX, y: event.clientY });
+      }}
       className={`absolute top-2 h-11 cursor-grab overflow-hidden rounded-md border px-2 text-left text-[10px] active:cursor-grabbing ${
         selected
           ? "border-[#A88AFD] bg-[#6E50B8]"
@@ -164,6 +204,14 @@ export function TimelineClip({
         onPointerDown={(event) => startResize(event, "right")}
         className="absolute inset-y-0 right-0 w-2 cursor-ew-resize bg-white/10"
       />
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          items={contextMenuItems}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
     </div>
   );
 }

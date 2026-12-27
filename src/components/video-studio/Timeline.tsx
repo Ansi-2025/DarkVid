@@ -148,6 +148,9 @@ export function Timeline({
               onResizeStart={onResizeStart}
               onResizePreview={onResizePreview}
               onResizeCommit={onResizeCommit}
+              onSplit={onSplit}
+              onDuplicate={onDuplicate}
+              onDelete={onDelete}
             />
           ))}
         </div>

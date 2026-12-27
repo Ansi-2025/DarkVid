@@ -10,6 +10,10 @@ import {
   Video,
   X,
 } from "lucide-react";
+import {
+  ContextMenu,
+  type ContextMenuItem,
+} from "@/components/video-studio/ContextMenu";
 import type { ProjectAsset } from "@/lib/video-studio/editor-types";
 import {
   formatDuration,
@@ -32,6 +36,7 @@ type MediaLibraryProps = {
   isUploading: boolean;
   onImport: (files: File[]) => void;
   onCancelUploads: () => void;
+  onAddAsset: (assetId: string, trackId: string) => void;
 };
 
 function assetKind(asset: ProjectAsset): Exclude<MediaTab, "all" | "text"> | "other" {
@@ -50,11 +55,17 @@ export function MediaLibrary({
   isUploading,
   onImport,
   onCancelUploads,
+  onAddAsset,
 }: MediaLibraryProps) {
   const fileInput = useRef<HTMLInputElement>(null);
   const [tab, setTab] = useState<MediaTab>("all");
   const [search, setSearch] = useState("");
   const [dragOver, setDragOver] = useState(false);
+  const [contextMenu, setContextMenu] = useState<{
+    asset: ProjectAsset;
+    x: number;
+    y: number;
+  } | null>(null);
 
   const filtered = useMemo(() => {
     const term = search.trim().toLocaleLowerCase();
@@ -82,6 +93,50 @@ export function MediaLibrary({
   function handleFiles(files: FileList | null) {
     if (!files) return;
     onImport(Array.from(files));
+  }
+
+  function getContextMenuItems(asset: ProjectAsset): ContextMenuItem[] {
+    const kind = assetKind(asset);
+    if (kind === "image") {
+      return [
+        {
+          label: "Adicionar à I1 — Imagens",
+          shortcut: "Duplo clique",
+          onClick: () => onAddAsset(asset.id, "track-i1"),
+        },
+      ];
+    }
+    if (kind === "video") {
+      return [
+        {
+          label: "Adicionar ao V1 — Vídeo principal",
+          shortcut: "Duplo clique",
+          onClick: () => onAddAsset(asset.id, "track-v1"),
+        },
+        {
+          label: "Adicionar ao V2 — Sobreposição",
+          onClick: () => onAddAsset(asset.id, "track-v2"),
+        },
+      ];
+    }
+    if (kind === "audio") {
+      return [
+        {
+          label: "Adicionar à A1 — Narração",
+          shortcut: "Duplo clique",
+          onClick: () => onAddAsset(asset.id, "track-a1"),
+        },
+        {
+          label: "Adicionar à A2 — Música",
+          onClick: () => onAddAsset(asset.id, "track-a2"),
+        },
+        {
+          label: "Adicionar à A3 — Efeitos sonoros",
+          onClick: () => onAddAsset(asset.id, "track-a3"),
+        },
+      ];
+    }
+    return [];
   }
 
   return (
@@ -229,6 +284,26 @@ export function MediaLibrary({
                     );
                     event.dataTransfer.effectAllowed = "copy";
                   }}
+                  onDoubleClick={() => {
+                    const kind = assetKind(asset);
+                    const trackId =
+                      kind === "image"
+                        ? "track-i1"
+                        : kind === "video"
+                          ? "track-v1"
+                          : kind === "audio"
+                            ? "track-a1"
+                            : null;
+                    if (trackId) onAddAsset(asset.id, trackId);
+                  }}
+                  onContextMenu={(event) => {
+                    event.preventDefault();
+                    setContextMenu({
+                      asset,
+                      x: event.clientX,
+                      y: event.clientY,
+                    });
+                  }}
                   className="min-w-0 cursor-grab rounded-xl border border-white/8 bg-[#1B1F26] p-3 active:cursor-grabbing"
                 >
                   <div className="grid h-14 place-items-center overflow-hidden rounded-lg bg-[#0F1115] text-[#9B6DFF]">
@@ -256,6 +331,14 @@ export function MediaLibrary({
           </div>
         )}
       </div>
+      {contextMenu && (
+        <ContextMenu
+          x={contextMenu.x}
+          y={contextMenu.y}
+          items={getContextMenuItems(contextMenu.asset)}
+          onClose={() => setContextMenu(null)}
+        />
+      )}
     </aside>
   );
 }

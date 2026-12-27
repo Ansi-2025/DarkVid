@@ -23,6 +23,9 @@ type TimelineTrackProps = {
     sourceStartFrame: number,
   ) => void;
   onResizeCommit: () => void;
+  onSplit: () => void;
+  onDuplicate: () => void;
+  onDelete: () => void;
 };
 
 export function TimelineTrack({
@@ -38,6 +41,9 @@ export function TimelineTrack({
   onResizeStart,
   onResizePreview,
   onResizeCommit,
+  onSplit,
+  onDuplicate,
+  onDelete,
 }: TimelineTrackProps) {
   function handleDrop(event: React.DragEvent<HTMLDivElement>) {
     event.preventDefault();
@@ -84,6 +90,9 @@ export function TimelineTrack({
             onResizeStart={onResizeStart}
             onResizePreview={onResizePreview}
             onResizeCommit={onResizeCommit}
+            onSplit={onSplit}
+            onDuplicate={onDuplicate}
+            onDelete={onDelete}
           />
         ))}
       </div>
